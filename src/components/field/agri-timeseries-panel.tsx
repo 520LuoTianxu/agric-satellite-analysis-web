@@ -247,6 +247,17 @@ const BUTTON_ORDER: SeriesKey[] = [
     "vh",
 ];
 
+function pickFieldOptical(group: AgriSceneProduct[], key: SeriesKey, neighbors?: AgriSceneProduct[]) {
+    if (key === "drought") return pickOfficialOptical(group, { neighbors });
+    if (key === "ndvi") {
+        // 物候的峰谷以清晰原景为依据，同日去云曲线不能盖住真实的换茬低点。
+        const clear = group.filter((scene) => !isDecloudProduct(scene) && isOfficialOpticalScene(scene)
+            && typeof scene.ndvi_avg === "number" && Number.isFinite(scene.ndvi_avg));
+        if (clear.length) return pickOfficialOptical(clear);
+    }
+    return pickOpticalForNdvi(group, { neighbors });
+}
+
 function scenesToStats(scenes: AgriSceneProduct[], key: SeriesKey, landId: string): LandStat[] {
     const meta = SERIES_META[key];
     const avgKey = meta.chartKey;
@@ -263,12 +274,7 @@ function scenesToStats(scenes: AgriSceneProduct[], key: SeriesKey, landId: strin
     const dates = [...byDate.keys()].sort((a, b) => a.localeCompare(b));
     dates.forEach((date, i) => {
         const group = byDate.get(date) ?? [];
-        const picked =
-            meta.sensor === "S2"
-                ? key === "drought"
-                    ? pickOfficialOptical(group, { neighbors: scenes })
-                    : pickOpticalForNdvi(group, { neighbors: scenes })
-                : group[0];
+        const picked = meta.sensor === "S2" ? pickFieldOptical(group, key, scenes) : group[0];
         if (!picked) return;
         if (key === "drought" && !isOfficialOpticalScene(picked)) return;
         const v = picked[avgKey];
@@ -714,7 +720,12 @@ export default function AgriTimeseriesPanel({
         window.start_date && window.end_date && window.start_date <= day && day <= window.end_date
     ), [seasonWindows]);
     const seasonMonths = useMemo(() => monthsInWindows(seasonWindows), [seasonWindows]);
-    const peakMonths = useMemo(() => Array.from(new Set((inferredPhenology?.windows ?? []).map(window => Number(window.peak_date?.slice(5, 7))).filter(Boolean))), [inferredPhenology]);
+    const chartSeasonWindows = useMemo(() => seasonWindows.filter(({ start_date, end_date }) =>
+        start_date && end_date && start_date <= end_date,
+    ), [seasonWindows]);
+    const seasonPeakDates = useMemo(() => (inferredPhenology?.windows ?? []).flatMap(({ peak_date }) =>
+        peak_date && isWithinSeason(peak_date) ? [peak_date] : [],
+    ), [inferredPhenology, isWithinSeason]);
     const [backfillProgress, setBackfillProgress] = useState<BackfillStatusResponse | null>(null);
     const [pullTask, setPullTask] = useState<SatellitePullTask>("imagery");
     const pullTaskRef = useRef<SatellitePullTask>("imagery");
@@ -1897,13 +1908,7 @@ export default function AgriTimeseriesPanel({
         const matches = scenes.filter((s) => s.sensor === sensor && s.date === selectedDate);
         if (!matches.length) return null;
         if (sensor === "S2") {
-            return (
-                (series === "drought"
-                    ? pickOfficialOptical(matches, { neighbors: scenes })
-                    : pickOpticalForNdvi(matches, { neighbors: scenes })) ??
-                matches[0] ??
-                null
-            );
+            return pickFieldOptical(matches, series, scenes) ?? matches[0] ?? null;
         }
         if (series === "flood") {
             return (
@@ -1960,23 +1965,18 @@ export default function AgriTimeseriesPanel({
             byDate.set(s.date, arr);
         }
         for (const [date, group] of byDate) {
-            const picked = pickOpticalForNdvi(group);
+            const picked = pickFieldOptical(group, "ndvi");
             if (picked && typeof picked.ndvi_avg === "number") out[date] = picked.ndvi_avg;
         }
         return out;
     }, [scenes]);
 
-    /** Same date set as NdviChart when「仅显示有效观测」is on; keep full dayGradeByDate in state. */
+    const seriesSeasonWindows = ["ndvi", "evi", "drought", "ndmi"].includes(series) ? chartSeasonWindows : undefined;
+    /** 与长势曲线共用同一批有效观测日期，保留原始占比记录供切换筛选。 */
     const realisticStatDates = useMemo(() => {
         if (!onlyRealistic) return null;
-        const filterOpts =
-            series === "ndvi" || series === "evi" || series === "drought"
-                ? { seasonMonths, peakMonths }
-                : series === "ndmi"
-                  ? { seasonMonths }
-                  : {};
-        return new Set(filterRealisticNdviStats(stats, filterOpts).map((s) => s.date));
-    }, [onlyRealistic, stats, series, seasonMonths, peakMonths]);
+        return new Set(filterRealisticNdviStats(stats, { seasonWindows: seriesSeasonWindows }).map((s) => s.date));
+    }, [onlyRealistic, stats, seriesSeasonWindows]);
 
     const stackedHistoryByDate = useMemo(() => {
         if (!realisticStatDates) return dayGradeByDate;
@@ -2496,19 +2496,8 @@ export default function AgriTimeseriesPanel({
                                 headerExtra={(
                                     <SeriesSwitcher series={series} keys={availableKeys} onChange={setSeries} />
                                 )}
-                                    seasonMonths={
-                                        series === "ndvi" ||
-                                        series === "evi" ||
-                                        series === "drought" ||
-                                        series === "ndmi"
-                                            ? seasonMonths
-                                            : undefined
-                                    }
-                                    peakMonths={
-                                        series === "ndvi" || series === "evi" || series === "drought"
-                                            ? peakMonths
-                                            : undefined
-                                    }
+                                    seasonWindows={seriesSeasonWindows}
+                                    seasonPeakDates={series === "ndvi" ? seasonPeakDates : undefined}
                                     eventMarks={
                                         series === "drought" || series === "ndvi" || series === "ndmi"
                                             ? ndviEventMarks

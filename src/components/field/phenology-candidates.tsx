@@ -42,6 +42,7 @@ export function PhenologyCandidates({ landName, data, selected, disabled, onSele
                     <p>{window.start_date || t("startUnknown")} ~ {window.end_date || t("endUnknown")}</p>
                     {!canFill && <p className="text-muted-foreground">{t("observedRange")} {window.observed_start || window.start_date || "—"} ~ {window.observed_end || window.end_date || "—"}</p>}
                     <p className="text-muted-foreground">{t("peak")} {window.peak_date || "—"} · {window.confidence === "medium" ? t("mediumConfidence") : t("lowConfidence")}</p>
+                    {window.decloud_boundary && <p className="text-muted-foreground">{t("decloudBoundary")}</p>}
                     {window.start_interval && <p className="text-muted-foreground">{t("startInterval")} {window.start_interval.join(" ~ ")}</p>}
                     {window.end_interval && <p className="text-muted-foreground">{t("endInterval")} {window.end_interval.join(" ~ ")}</p>}
                     <Button type="button" size="sm" variant={active ? "secondary" : "outline"} disabled={disabled} aria-pressed={active} onClick={() => onSelect(window)}>

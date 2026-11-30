@@ -11,6 +11,7 @@ export interface PhenologyWindow {
     status: string;
     start_interval?: string[] | null;
     end_interval?: string[] | null;
+    decloud_boundary?: boolean;
 }
 export interface Phenology {
     land_id?: string;

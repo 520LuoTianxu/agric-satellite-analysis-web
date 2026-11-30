@@ -32,10 +32,10 @@ import {
     valueAxis,
 } from "./chart-base";
 import { ObservationDateRail } from "./chart-date-rail";
-import { snapCategoryBand, uniqueSortedDates } from "./chart-scrub";
+import { snapSeasonBands, uniqueSortedDates } from "./chart-scrub";
 import { ChartScrubCursor, useChartScrub } from "./chart-scrub-view";
 import { clampScrubLabelX, formatIndexValue, formatObservationDate } from "./index-readout";
-import { filterRealisticNdviStats } from "@/lib/ndvi-realistic-filter";
+import { filterRealisticNdviStats, type NdviRealisticFilterOpts } from "@/lib/ndvi-realistic-filter";
 
 // Register only the modules we need (tree-shake friendly)
 echarts.use([
@@ -50,16 +50,6 @@ echarts.use([
     MarkAreaComponent,
     CanvasRenderer,
 ]);
-
-export type GrowthStageBand = {
-    name: string;
-    /** Inclusive start YYYY-MM-DD (or year-agnostic applied per year) */
-    startMonth: number;
-    startDay?: number;
-    endMonth: number;
-    endDay?: number;
-    color?: string;
-};
 
 export type ChartEventMark = {
     date: string;
@@ -85,14 +75,8 @@ interface NdviChartProps {
     weatherData?: WeatherDaily[];
     /** Whether to show weather overlay (default false) */
     showWeatherOverlay?: boolean;
-    /** Crop season months (1-12) — soft shade */
-    seasonMonths?: number[];
-    /** Peak months — stronger shade */
-    peakMonths?: number[];
-    /** Phenology stage bands for markArea */
-    stageBands?: GrowthStageBand[];
-    /** NDVI below this in peak months → treat as likely bare / uncropped */
-    bareThreshold?: number;
+    seasonWindows?: NdviRealisticFilterOpts["seasonWindows"];
+    seasonPeakDates?: string[];
     /** Timeline markers (e.g. historical drought days) */
     eventMarks?: ChartEventMark[];
     /** Optional caption / legend note under chart is handled by parent */
@@ -116,10 +100,8 @@ export default function NdviChart({
     indexType = "NDVI",
     weatherData,
     showWeatherOverlay = false,
-    seasonMonths,
-    peakMonths,
-    stageBands,
-    bareThreshold = 0.25,
+    seasonWindows,
+    seasonPeakDates,
     eventMarks,
     onlyRealistic: onlyRealisticProp,
     onOnlyRealisticChange,
@@ -141,8 +123,8 @@ export default function NdviChart({
         onOnlyRealisticChange?.(value);
     };
     const validStats = useMemo(
-        () => (onlyRealistic ? filterRealisticNdviStats(stats, { seasonMonths, peakMonths }) : stats),
-        [onlyRealistic, stats, seasonMonths, peakMonths],
+        () => (onlyRealistic ? filterRealisticNdviStats(stats, { seasonWindows }) : stats),
+        [onlyRealistic, stats, seasonWindows],
     );
     const allAxisDates = useMemo(
         () => uniqueSortedDates([
@@ -206,10 +188,9 @@ export default function NdviChart({
         const ndviData = displayStats.map((s) => {
             const d = s.date;
             const v = s.mean ?? null;
-            const m = Number(String(d).slice(5, 7));
-            const inSeason = !seasonMonths?.length || seasonMonths.includes(m);
-            const inPeak = !!peakMonths?.length && peakMonths.includes(m);
-            const bare = !isSar && inPeak && typeof v === "number" && v < bareThreshold;
+            const inSeason = !seasonWindows?.length || seasonWindows.some(({ start_date, end_date }) =>
+                start_date <= d && d <= end_date,
+            );
             let color = indexLineColor(indexType);
             let opacity = 1;
             let symbolSize = isSar && displayStats.length <= 3 ? 8 : 4;
@@ -220,10 +201,6 @@ export default function NdviChart({
                 color = tokenColor("--warning");
                 opacity = 0.85;
                 symbolSize = 5;
-            } else if (bare) {
-                color = tokenColor("--muted-foreground");
-                opacity = 0.6;
-                symbolSize = 4;
             } else if (!inSeason && !isSar) {
                 color = tokenColor("--muted-foreground");
                 opacity = 0.45;
@@ -279,64 +256,12 @@ export default function NdviChart({
                 .map((w) => [w.date, w.et0_fao_mm ?? 0] as [string, number])
             : [];
 
-        const years = Array.from(
-            new Set(displayStats.map((s) => Number(String(s.date).slice(0, 4))).filter((y) => Number.isFinite(y))),
-        ).sort();
-
-        const pad2 = (n: number) => String(n).padStart(2, "0");
-        const markAreaData: any[] = [];
-        if (stageBands?.length && years.length) {
-            const bandColors = ["rgba(216,243,220,0.35)", "rgba(22,163,74,0.09)", "rgba(82,183,136,0.22)", "rgba(244,162,97,0.18)"];
-            years.forEach((y) => {
-                stageBands.forEach((b, i) => {
-                    const sd = b.startDay ?? 1;
-                    const ed = b.endDay ?? 28;
-                    markAreaData.push([
-                        {
-                            name: years.length <= 2 ? b.name : undefined,
-                            xAxis: `${y}-${pad2(b.startMonth)}-${pad2(sd)}`,
-                            itemStyle: { color: b.color || bandColors[i % bandColors.length] },
-                        },
-                        { xAxis: `${y}-${pad2(b.endMonth)}-${pad2(ed)}` },
-                    ]);
-                });
-            });
-        } else if (seasonMonths?.length && years.length) {
-            years.forEach((y) => {
-                const sm = Math.min(...seasonMonths);
-                const em = Math.max(...seasonMonths);
-                markAreaData.push([
-                    {
-                        name: years.length <= 2 ? "生育期" : undefined,
-                        xAxis: `${y}-${pad2(sm)}-01`,
-                        itemStyle: { color: "rgba(22,163,74,0.06)" },
-                    },
-                    { xAxis: `${y}-${pad2(em)}-28` },
-                ]);
-                if (peakMonths?.length) {
-                    const ps = Math.min(...peakMonths);
-                    const pe = Math.max(...peakMonths);
-                    markAreaData.push([
-                        {
-                            name: years.length <= 2 ? "旺长期" : undefined,
-                            xAxis: `${y}-${pad2(ps)}-01`,
-                            itemStyle: { color: "rgba(22,163,74,0.09)" },
-                        },
-                        { xAxis: `${y}-${pad2(pe)}-28` },
-                    ]);
-                }
-            });
-        }
-        const snappedMarkArea = markAreaData.flatMap((pair) => {
-            const start = pair[0]?.xAxis;
-            const end = pair[1]?.xAxis;
-            if (typeof start !== "string" || typeof end !== "string") return [];
-            const band = snapCategoryBand(axisDates, start, end);
-            if (!band) return [];
-            return [[{ ...pair[0], xAxis: band[0] }, { ...pair[1], xAxis: band[1] }]];
-        });
-        const markAreaOption = snappedMarkArea.length
-            ? { silent: true, label: { show: true, position: "insideTop", fontSize: 10, color: tokenColor("--muted-foreground") }, data: snappedMarkArea }
+        const seasonBands = snapSeasonBands(axisDates, seasonWindows ?? []).map(([start, end]) => [
+            { name: t("seasonBand"), xAxis: start, itemStyle: { color: "rgba(22,163,74,0.09)" } },
+            { xAxis: end },
+        ]);
+        const markAreaOption = seasonBands.length
+            ? { silent: true, label: { show: true, position: "insideTop", fontSize: 10, color: tokenColor("--muted-foreground") }, data: seasonBands }
             : undefined;
 
         const valueByDate = new Map(displayStats.map((s) => [s.date, s.mean]));
@@ -350,6 +275,17 @@ export default function NdviChart({
             symbolSize: 6,
             label: { show: false },
             data: [
+                ...(seasonPeakDates ?? []).flatMap((date) => {
+                    const value = valueByDate.get(date);
+                    if (value == null || !Number.isFinite(value)) return [];
+                    return [{
+                        name: t("seasonPeak"),
+                        coord: [date, value],
+                        symbol: "diamond",
+                        symbolSize: 8,
+                        label: { show: true, position: "top", fontSize: 10, formatter: t("seasonPeak") },
+                    }];
+                }),
                 ...visibleMarks.flatMap((m) => {
                     const value = m.value ?? valueByDate.get(m.date);
                     if (value == null || !Number.isFinite(value)) return [];
@@ -451,7 +387,7 @@ export default function NdviChart({
                     },
                     emphasis: { disabled: true },
                 },
-                // Mean line (dim off-season / bare peak points)
+                // 非生育期观测弱化，保留换茬低值供对照。
                 {
                     name: seriesName,
                     type: "line",
@@ -510,7 +446,7 @@ export default function NdviChart({
                     : []),
             ],
         };
-    }, [axisDates, displayStats, decloudAltStats, selectedDate, config, seriesName, weatherSorted, indexType, isSar, seasonMonths, peakMonths, stageBands, bareThreshold, eventMarks, showObservations, showEvents, t, year, browseByYear, locale]);
+    }, [axisDates, displayStats, decloudAltStats, selectedDate, config, seriesName, weatherSorted, indexType, isSar, seasonWindows, seasonPeakDates, eventMarks, showObservations, showEvents, t, year, browseByYear, locale]);
 
     if (stats.length === 0) {
         return (

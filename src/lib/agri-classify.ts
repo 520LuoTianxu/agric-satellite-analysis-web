@@ -582,7 +582,7 @@ export function opticalTooltipFields(scene: OpticalSceneLike | null | undefined)
         sceneId: scene.scene_id ?? null,
         isDecloud,
         isOfficial: isOfficialOpticalScene(scene),
-        mayBeUnreliable: isDecloud && quality !== "good",
+        mayBeUnreliable: isDecloud && !isGoodDecloudQuality(quality),
     };
 }
 
