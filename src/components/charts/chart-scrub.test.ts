@@ -7,6 +7,7 @@ import {
     datesInPercentWindow,
     scrubActivates,
     snapCategoryBand,
+    snapSeasonBands,
     uniqueSortedDates,
 } from "./chart-scrub.ts";
 
@@ -50,6 +51,15 @@ describe("observation axis", () => {
         const dates = ["2026-03-02", "2026-04-11", "2026-06-27"];
         assert.deepEqual(snapCategoryBand(dates, "2026-03-01", "2026-04-30"), ["2026-03-02", "2026-04-11"]);
         assert.equal(snapCategoryBand(dates, "2026-01-01", "2026-02-01"), null);
+    });
+
+    it("keeps the turnover valley and windows from other years outside the season bands", () => {
+        const dates = ["2026-01-12", "2026-06-01", "2026-06-18", "2026-07-03", "2026-09-25"];
+        assert.deepEqual(snapSeasonBands(dates, [
+            { start_date: "2025-06-22", end_date: "2025-10-15" },
+            { start_date: "2025-10-20", end_date: "2026-06-04" },
+            { start_date: "2026-06-26", end_date: "2026-10-01" },
+        ]), [["2026-01-12", "2026-06-01"], ["2026-07-03", "2026-09-25"]]);
     });
 
     it("maps a zoom window onto the dates inside it", () => {

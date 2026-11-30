@@ -19,6 +19,18 @@ export function snapCategoryBand(dates: string[], start: string, end: string): [
     return [inside[0]!, inside[inside.length - 1]!];
 }
 
+/** 逐茬裁到当前坐标轴，避免跨过换茬间隔或把历史窗口重复画在其他年份。 */
+export function snapSeasonBands(
+    dates: string[],
+    windows: ReadonlyArray<{ start_date: string; end_date: string }>,
+): [string, string][] {
+    return windows.flatMap(({ start_date, end_date }) => {
+        if (!start_date || !end_date || start_date > end_date) return [];
+        const band = snapCategoryBand(dates, start_date, end_date);
+        return band ? [band] : [];
+    });
+}
+
 /** dataZoom 的百分比窗口对应的日期。起止颠倒时仍返回从早到晚的一段。 */
 export function datesInPercentWindow(dates: string[], startPct: number, endPct: number): string[] {
     if (dates.length === 0) return [];
