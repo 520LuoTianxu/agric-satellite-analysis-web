@@ -590,6 +590,8 @@ export interface AgriTimeseriesPanelProps {
     onEmergenceSummary?: (summary: EmergenceSummary | null) => void;
     /** Read / compute failures for the emergence status bar. */
     onEmergenceActivity?: (activity: { error: string | null }) => void;
+    /** Jump the curve and heatmap to a risk-card observation date. */
+    focusDate?: string | null;
 }
 
 const MAX_RS_HISTORY_YEARS = 5;
@@ -696,6 +698,7 @@ export default function AgriTimeseriesPanel({
     emergenceView = "class",
     onEmergenceSummary,
     onEmergenceActivity,
+    focusDate,
 }: AgriTimeseriesPanelProps) {
     const t = useTranslations("agriPanel");
     const te = useTranslations("emergence");
@@ -776,6 +779,12 @@ export default function AgriTimeseriesPanel({
     const [selectedDate, setSelectedDate] = useState<string | null>(null);
     const selectedDateRef = useRef<string | null>(null);
     selectedDateRef.current = selectedDate;
+
+    useEffect(() => {
+        if (!focusDate) return;
+        setSelectedDate(focusDate);
+    }, [focusDate]);
+
     const [heatmapLoading, setHeatmapLoading] = useState(false);
     const [heatmapError, setHeatmapError] = useState<"failed" | "tooLarge" | null>(null);
     const [heatmapMeta, setHeatmapMeta] = useState<HeatmapMeta | null>(null);

@@ -20,6 +20,7 @@ import {
 import { cn } from "@/lib/utils";
 import { ruleLabel } from "@/lib/alert-rules";
 import { useTranslations } from "next-intl";
+import { fieldRiskHref } from "@/lib/land-risk";
 
 /* ── Severity config ───────────────────────────────────────── */
 
@@ -308,7 +309,12 @@ export function AlertRow({
                     <div className="flex items-center gap-3 mt-1.5">
                         {fieldName && farmId && (
                             <Link
-                                href={`/farms/fields/detail?farmId=${encodeURIComponent(farmId)}&fieldId=${encodeURIComponent(alert.land_id)}`}
+                                href={fieldRiskHref({
+                                    farmId,
+                                    fieldId: alert.land_id,
+                                    seasonId: alert.season_id,
+                                    riskId: alert.risk_id,
+                                })}
                                 className="inline-flex items-center gap-0.5 text-xs font-medium text-primary hover:text-primary/80"
                             >
                                 {fieldName}

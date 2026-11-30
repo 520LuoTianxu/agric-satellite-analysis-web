@@ -48,6 +48,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { TOUR_PREPARE_EVENT, type TourPrepareDetail } from "@/lib/product-tour";
 import { bindSheetGesture } from "@/lib/sheet-gesture";
 import { getXiangheLandSession } from "@/lib/auth/xianghe-land";
+import { applyRiskDeepLinkParams, readRiskDeepLink, type RiskMapFocus } from "@/lib/land-risk";
+import { applyRiskPatchOverlay, clearRiskPatchOverlay } from "@/lib/risk-map-overlay";
 import {
     formatLandAreaMu,
     isOversizedLand,
@@ -276,6 +278,10 @@ function FieldDetailPageContent() {
     const landId = searchParams.get("fieldId") || "";
     const fromXianghe = Boolean(getXiangheLandSession());
     const requestedTab = resolveFieldDetailTab(searchParams.get("tab"));
+    const riskLink = readRiskDeepLink(searchParams);
+    const [riskSeasonId, setRiskSeasonId] = useState<string | null>(riskLink.seasonId);
+    const [riskId, setRiskId] = useState<string | null>(riskLink.riskId);
+    const [riskPatch, setRiskPatch] = useState<RiskMapFocus | null>(null);
     const initialTab = fromXianghe && requestedTab === "alerts" ? FIELD_DETAIL_DEFAULT_TAB : requestedTab;
     const initialParcelSection = resolveParcelAnalysisSection(
         searchParams.get("tab"),
@@ -1139,6 +1145,39 @@ function FieldDetailPageContent() {
             fitFieldInView(mapInstance);
         }
     }, [fitFieldInView, fitProjectLandsInView, mapInstance, showAllProjectLands]);
+
+    useEffect(() => {
+        const link = readRiskDeepLink(new URLSearchParams(window.location.search));
+        setRiskSeasonId(link.seasonId);
+        setRiskId(link.riskId);
+        setRiskPatch(null);
+    }, [landId]);
+
+    useEffect(() => {
+        if (!mapInstance) return;
+        if (!riskPatch?.geometry && !riskPatch?.compareGeometry) {
+            if (mapInstance.isStyleLoaded()) clearRiskPatchOverlay(mapInstance);
+            return;
+        }
+        const apply = () => applyRiskPatchOverlay(
+            mapInstance,
+            riskPatch.geometry || null,
+            riskPatch.compareGeometry || null,
+        );
+        if (mapInstance.isStyleLoaded()) apply();
+        else mapInstance.once("load", apply);
+        return () => {
+            if (mapInstance.isStyleLoaded()) clearRiskPatchOverlay(mapInstance);
+        };
+    }, [mapInstance, riskPatch]);
+
+    useEffect(() => {
+        const url = new URL(window.location.href);
+        applyRiskDeepLinkParams(url.searchParams, riskSeasonId, riskId);
+        const next = `${url.pathname}${url.search}${url.hash}`;
+        const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+        if (next !== current) window.history.replaceState(null, "", next);
+    }, [riskSeasonId, riskId]);
 
     // Callback from BaseMap when ready
     const handleMapReady = useCallback(
@@ -2302,6 +2341,19 @@ function FieldDetailPageContent() {
                                             agriHeatmapEnabled={activeTab === "ndvi"}
                                             emergenceView={emergenceView}
                                             onEmergenceViewChange={setEmergenceView}
+                                            riskSeasonId={riskSeasonId}
+                                            riskId={riskId}
+                                            onRiskSeasonChange={(next) => {
+                                                setRiskSeasonId(next);
+                                                setRiskId(null);
+                                            }}
+                                            onRiskFocusDate={() => {
+                                                if (activeTab !== "ndvi") setActiveTab("ndvi");
+                                            }}
+                                            onViewRiskAnomaly={(focus) => {
+                                                setRiskPatch(focus);
+                                                if (activeTab !== "ndvi") setActiveTab("ndvi");
+                                            }}
                                         />
                                     </TabsContent>
 

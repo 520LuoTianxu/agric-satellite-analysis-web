@@ -2435,5 +2435,29 @@
     "frozenMeaning": "本季结论已确认，查看其他日期可回看当时的像元分布。",
     "mapMode": "地图显示",
     "selectedObservation": "观测日期"
+  },
+  "seasonRisk": {
+    "title": "本季风险",
+    "history": "历史风险",
+    "evidence": "证据",
+    "noPublished": "还没有已发布的本季风险结果",
+    "loadFailed": "本季风险暂时无法加载",
+    "retry": "重试",
+    "season": "种植季",
+    "cropPending": "作物待确认",
+    "seasonBounds": "两季边界",
+    "compareA": "前一期",
+    "compareB": "后一期",
+    "status_observed_anomaly": "有实测异常",
+    "status_waiting_input": "等待输入",
+    "status_insufficient_data": "资料不足",
+    "status_recovered": "已恢复",
+    "status_no_new_risk": "当前未发现新风险",
+    "evidenceNote": "影像质量只作为判断依据，不单独作为预警。",
+    "qualified": "合格",
+    "unqualified": "未过门槛",
+    "decloud": "去云重建",
+    "historyEmpty": "这一季还没有其他已发布记录",
+    "recurrence": "有记录 {recorded} / 可比较样本 {sample}"
   }
 }
