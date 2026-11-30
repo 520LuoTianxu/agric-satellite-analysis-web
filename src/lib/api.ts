@@ -1288,17 +1288,18 @@ export const alertsApi = {
 
 
 export const landRiskApi = {
-    summary: (landId: string, seasonId?: string) => {
+    summary: (landId: string, seasonId?: string, signal?: AbortSignal) => {
         const params = new URLSearchParams();
         if (seasonId) params.set("season_id", seasonId);
         const suffix = params.toString() ? `?${params}` : "";
-        return landRiskFetch<RiskSummary>(`/lands/${encodeURIComponent(landId)}/risk-summary${suffix}`);
+        return landRiskFetch<RiskSummary>(`/lands/${encodeURIComponent(landId)}/risk-summary${suffix}`, { signal });
     },
-    get: (landId: string, riskId: string) =>
+    get: (landId: string, riskId: string, signal?: AbortSignal) =>
         landRiskFetch<RiskEventView>(
             `/lands/${encodeURIComponent(landId)}/risks/${encodeURIComponent(riskId)}`,
+            { signal },
         ),
-    history: (landId: string, opts: { seasonId?: string; limit?: number; offset?: number } = {}) => {
+    history: (landId: string, opts: { seasonId?: string; limit?: number; offset?: number; signal?: AbortSignal } = {}) => {
         const params = new URLSearchParams();
         if (opts.seasonId) params.set("season_id", opts.seasonId);
         params.set("limit", String(opts.limit ?? 50));
@@ -1308,7 +1309,7 @@ export const landRiskApi = {
             items: RiskEventView[];
             total: number;
             recurrence: { recorded: number; comparable_sample_n: number; note: string };
-        }>(`/lands/${encodeURIComponent(landId)}/risk-history?${params}`);
+        }>(`/lands/${encodeURIComponent(landId)}/risk-history?${params}`, { signal: opts.signal });
     },
 };
 

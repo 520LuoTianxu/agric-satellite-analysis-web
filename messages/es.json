@@ -2442,6 +2442,11 @@
     "evidence": "Evidencia",
     "noPublished": "Aún no hay un riesgo publicado de esta temporada",
     "loadFailed": "No se pudo cargar el riesgo de la temporada",
+    "eventMissing": "Este evento de riesgo no está disponible",
+    "observedOn": "Observado el {date}",
+    "currentSeason": "Temporada actual",
+    "nextSeason": "Próxima temporada",
+    "historyLoading": "Cargando historial de riesgos",
     "retry": "Reintentar",
     "season": "Temporada",
     "cropPending": "Cultivo por confirmar",
@@ -2457,7 +2462,7 @@
     "qualified": "Calificada",
     "unqualified": "Por debajo del umbral",
     "decloud": "Reconstrucción sin nubes",
-    "historyEmpty": "No hay otros registros publicados en esta temporada",
+    "historyEmpty": "Aún no hay historial de riesgos publicado",
     "recurrence": "Registrados {recorded} / muestras comparables {sample}"
   }
 }

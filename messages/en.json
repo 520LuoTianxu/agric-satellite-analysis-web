@@ -2442,6 +2442,11 @@
     "evidence": "Evidence",
     "noPublished": "No published season risk yet",
     "loadFailed": "Season risk could not be loaded",
+    "eventMissing": "This risk event is unavailable",
+    "observedOn": "Observed {date}",
+    "currentSeason": "Current season",
+    "nextSeason": "Next season",
+    "historyLoading": "Loading risk history",
     "retry": "Retry",
     "season": "Season",
     "cropPending": "Crop unconfirmed",
@@ -2457,7 +2462,7 @@
     "qualified": "Qualified",
     "unqualified": "Below threshold",
     "decloud": "Cloud-free reconstruction",
-    "historyEmpty": "No other published records in this season",
+    "historyEmpty": "No published risk history yet",
     "recurrence": "Recorded {recorded} / comparable samples {sample}"
   }
 }

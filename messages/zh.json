@@ -2442,6 +2442,11 @@
     "evidence": "证据",
     "noPublished": "还没有已发布的本季风险结果",
     "loadFailed": "本季风险暂时无法加载",
+    "eventMissing": "这条风险事件已不可用",
+    "observedOn": "观测 {date}",
+    "currentSeason": "本季",
+    "nextSeason": "下一季",
+    "historyLoading": "正在读取历史风险",
     "retry": "重试",
     "season": "种植季",
     "cropPending": "作物待确认",
@@ -2457,7 +2462,7 @@
     "qualified": "合格",
     "unqualified": "未过门槛",
     "decloud": "去云重建",
-    "historyEmpty": "这一季还没有其他已发布记录",
+    "historyEmpty": "还没有已发布的历史风险",
     "recurrence": "有记录 {recorded} / 可比较样本 {sample}"
   }
 }

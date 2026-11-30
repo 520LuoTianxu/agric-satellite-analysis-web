@@ -61,6 +61,7 @@ export interface RiskSummary {
     land_id: string;
     season: RiskSeason | null;
     seasons: RiskSeason[];
+    next_season?: RiskSeason | null;
     headline: RiskHeadline;
     primary: RiskEventView | null;
     events: RiskEventView[];
@@ -117,28 +118,41 @@ export function fieldRiskHref(opts: {
 }
 
 export function observationDateFromRisk(event: RiskEventView | null | undefined): string | null {
-    const observed = event?.observed_at;
-    if (observed) return observed.slice(0, 10);
     const replay = event?.evidence?.patch_replay;
-    return replay?.later_date || replay?.earlier_date || event?.evidence?.growth_lag?.latest_flag?.date || null;
+    const lag = event?.evidence?.growth_lag;
+    if (replay?.later_date && event?.action_kind === "compare_patches") return replay.later_date;
+    if (lag?.status_observation_date) return lag.status_observation_date;
+    const observed = event?.observed_at;
+    if (observed) {
+        const time = new Date(observed);
+        if (Number.isFinite(time.getTime())) {
+            return time.toLocaleDateString("sv-SE", { timeZone: "Asia/Shanghai" });
+        }
+    }
+    return replay?.later_date || replay?.earlier_date || lag?.latest_flag?.date || null;
 }
 
-export function riskMapFocusFromEvent(event: RiskEventView | null | undefined): RiskMapFocus | null {
+export function riskMapFocusFromEvent(
+    event: RiskEventView | null | undefined,
+    period: "later" | "earlier" = "later",
+): RiskMapFocus | null {
     if (!event) return null;
     const lag = event.evidence?.growth_lag;
     const replay = event.evidence?.patch_replay;
     const latest = lag?.latest_flag;
-    const geometry = replay?.later_geojson || latest?.patch_geojson || replay?.earlier_geojson || null;
-    const compareGeometry = replay?.earlier_geojson || null;
-    const date = replay?.later_date || latest?.date || null;
-    const compareDate = replay?.earlier_date || null;
+    // 主图和轮廓要随日期一起交换，缺少前期几何时不拿后期来填充。
+    const earlier = period === "earlier" && Boolean(replay?.earlier_date);
+    const geometry = earlier ? replay?.earlier_geojson : replay?.later_geojson ?? latest?.patch_geojson;
+    const compareGeometry = earlier ? replay?.later_geojson : replay?.earlier_geojson;
+    const date = earlier ? replay?.earlier_date : replay?.later_date ?? latest?.date ?? observationDateFromRisk(event);
+    const compareDate = earlier ? replay?.later_date : replay?.earlier_date;
     if (!date && !geometry) return null;
     return {
         date,
         compareDate,
         geometry,
         compareGeometry,
-        label: latest?.patch_label || replay?.later_label || replay?.earlier_label || null,
+        label: (earlier ? replay?.earlier_label : replay?.later_label || latest?.patch_label) || null,
     };
 }
 

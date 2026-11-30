@@ -48,7 +48,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { TOUR_PREPARE_EVENT, type TourPrepareDetail } from "@/lib/product-tour";
 import { bindSheetGesture } from "@/lib/sheet-gesture";
 import { getXiangheLandSession } from "@/lib/auth/xianghe-land";
-import { applyRiskDeepLinkParams, readRiskDeepLink, type RiskMapFocus } from "@/lib/land-risk";
+import { applyRiskDeepLinkParams, readRiskDeepLink, type RiskEventView, type RiskMapFocus } from "@/lib/land-risk";
 import { applyRiskPatchOverlay, clearRiskPatchOverlay } from "@/lib/risk-map-overlay";
 import {
     formatLandAreaMu,
@@ -278,11 +278,9 @@ function FieldDetailPageContent() {
     const landId = searchParams.get("fieldId") || "";
     const fromXianghe = Boolean(getXiangheLandSession());
     const requestedTab = resolveFieldDetailTab(searchParams.get("tab"));
-    const riskLink = readRiskDeepLink(searchParams);
-    const [riskSeasonId, setRiskSeasonId] = useState<string | null>(riskLink.seasonId);
-    const [riskId, setRiskId] = useState<string | null>(riskLink.riskId);
+    const { seasonId: riskSeasonId, riskId } = readRiskDeepLink(searchParams);
     const [riskPatch, setRiskPatch] = useState<RiskMapFocus | null>(null);
-    const initialTab = fromXianghe && requestedTab === "alerts" ? FIELD_DETAIL_DEFAULT_TAB : requestedTab;
+    const initialTab = riskId || (fromXianghe && requestedTab === "alerts") ? FIELD_DETAIL_DEFAULT_TAB : requestedTab;
     const initialParcelSection = resolveParcelAnalysisSection(
         searchParams.get("tab"),
         searchParams.get("section"),
@@ -1146,38 +1144,37 @@ function FieldDetailPageContent() {
         }
     }, [fitFieldInView, fitProjectLandsInView, mapInstance, showAllProjectLands]);
 
-    useEffect(() => {
-        const link = readRiskDeepLink(new URLSearchParams(window.location.search));
-        setRiskSeasonId(link.seasonId);
-        setRiskId(link.riskId);
-        setRiskPatch(null);
-    }, [landId]);
+    const updateRiskSelection = useCallback((season: string | null, risk: string | null) => {
+        const url = new URL(window.location.href);
+        applyRiskDeepLinkParams(url.searchParams, season, risk);
+        window.history.replaceState(null, "", url);
+    }, []);
+    const selectRiskSeason = useCallback((season: string | null) => updateRiskSelection(season, null), [updateRiskSelection]);
+    const selectRiskEvent = useCallback((event: RiskEventView) => updateRiskSelection(event.season_id, event.risk_id), [updateRiskSelection]);
 
     useEffect(() => {
-        if (!mapInstance) return;
-        if (!riskPatch?.geometry && !riskPatch?.compareGeometry) {
-            if (mapInstance.isStyleLoaded()) clearRiskPatchOverlay(mapInstance);
-            return;
-        }
+        setRiskPatch(null);
+        if (riskId) setActiveTab(FIELD_DETAIL_DEFAULT_TAB);
+    }, [landId, riskId, riskSeasonId]);
+
+    useEffect(() => {
+        if (!mapInstance || !riskPatch || activeTab !== "ndvi") return;
         const apply = () => applyRiskPatchOverlay(
             mapInstance,
             riskPatch.geometry || null,
             riskPatch.compareGeometry || null,
+            usesGcj02Coordinates(mapStyle),
         );
+        // 底图切换会清空图层。注销旧回调，避免慢加载时画出上一条事件的斑块。
+        mapInstance.on("style.load", apply);
         if (mapInstance.isStyleLoaded()) apply();
         else mapInstance.once("load", apply);
         return () => {
-            if (mapInstance.isStyleLoaded()) clearRiskPatchOverlay(mapInstance);
+            mapInstance.off("style.load", apply);
+            mapInstance.off("load", apply);
+            clearRiskPatchOverlay(mapInstance);
         };
-    }, [mapInstance, riskPatch]);
-
-    useEffect(() => {
-        const url = new URL(window.location.href);
-        applyRiskDeepLinkParams(url.searchParams, riskSeasonId, riskId);
-        const next = `${url.pathname}${url.search}${url.hash}`;
-        const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-        if (next !== current) window.history.replaceState(null, "", next);
-    }, [riskSeasonId, riskId]);
+    }, [mapInstance, riskPatch, activeTab, mapStyle]);
 
     // Callback from BaseMap when ready
     const handleMapReady = useCallback(
@@ -2343,17 +2340,9 @@ function FieldDetailPageContent() {
                                             onEmergenceViewChange={setEmergenceView}
                                             riskSeasonId={riskSeasonId}
                                             riskId={riskId}
-                                            onRiskSeasonChange={(next) => {
-                                                setRiskSeasonId(next);
-                                                setRiskId(null);
-                                            }}
-                                            onRiskFocusDate={() => {
-                                                if (activeTab !== "ndvi") setActiveTab("ndvi");
-                                            }}
-                                            onViewRiskAnomaly={(focus) => {
-                                                setRiskPatch(focus);
-                                                if (activeTab !== "ndvi") setActiveTab("ndvi");
-                                            }}
+                                            onRiskSeasonChange={selectRiskSeason}
+                                            onRiskSelect={selectRiskEvent}
+                                            onViewRiskAnomaly={setRiskPatch}
                                         />
                                     </TabsContent>
 

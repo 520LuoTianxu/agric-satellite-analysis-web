@@ -1,17 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { landRiskApi } from "@/lib/api";
+import { ApiError, landRiskApi } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import {
+    type RiskEventView,
     type RiskMapFocus,
     type RiskSummary,
+    type RiskSeason,
+    type RiskEvidenceScene,
+    observationDateFromRisk,
     riskMapFocusFromEvent,
 } from "@/lib/land-risk";
 
@@ -20,8 +24,9 @@ interface SeasonRiskCardProps {
     seasonId?: string | null;
     riskId?: string | null;
     onSeasonChange?: (seasonId: string | null) => void;
+    onRiskSelect?: (event: RiskEventView) => void;
     onFocusDate?: (date: string | null) => void;
-    onViewAnomaly?: (focus: RiskMapFocus) => void;
+    onViewAnomaly?: (focus: RiskMapFocus | null) => void;
 }
 
 function statusVariant(status: string | undefined): "destructive" | "secondary" | "outline" | "default" {
@@ -32,67 +37,92 @@ function statusVariant(status: string | undefined): "destructive" | "secondary" 
 }
 
 export default function SeasonRiskCard({
-    landId, seasonId, riskId, onSeasonChange, onFocusDate, onViewAnomaly,
+    landId, seasonId, riskId, onSeasonChange, onRiskSelect, onFocusDate, onViewAnomaly,
 }: SeasonRiskCardProps) {
     const t = useTranslations("seasonRisk");
-    const [data, setData] = useState<RiskSummary | null>(null);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState(false);
-    const [historyOpen, setHistoryOpen] = useState(Boolean(riskId));
+    const [retry, setRetry] = useState(0);
+    const [historyOpen, setHistoryOpen] = useState(false);
     const [boundsOpen, setBoundsOpen] = useState(false);
     const [compare, setCompare] = useState<"later" | "earlier">("later");
-
-    const load = useCallback(async () => {
-        setLoading(true);
-        setError(false);
-        try {
-            const summary = await landRiskApi.summary(landId, seasonId || undefined);
-            setData(summary);
-        } catch {
-            setError(true);
-            setData(null);
-        } finally {
-            setLoading(false);
-        }
-    }, [landId, seasonId]);
-
-    useEffect(() => { void load(); }, [load]);
-
-    const focused = useMemo(() => {
-        if (!data || !riskId) return data?.primary ?? null;
-        return data.events.find((item) => item.risk_id === riskId) || data.primary;
-    }, [data, riskId]);
+    const [focusLabel, setFocusLabel] = useState<string | null>(null);
+    const [response, setResponse] = useState<{
+        key: string;
+        data?: RiskSummary;
+        event?: RiskEventView;
+        error?: "missing" | "failed";
+    } | null>(null);
+    const [history, setHistory] = useState<{ land: string; items: RiskEventView[]; failed: boolean } | null>(null);
+    const requestKey = JSON.stringify([landId, seasonId, riskId, retry]);
 
     useEffect(() => {
-        if (!focused) return;
-        const focus = riskMapFocusFromEvent(focused);
-        if (focus?.date) onFocusDate?.(focus.date);
-    }, [focused, onFocusDate]);
-
-    const runAction = (kind: string | undefined, event = focused) => {
-        if (!event) {
-            if (kind === "view_season_bounds") setBoundsOpen(true);
-            return;
+        const controller = new AbortController();
+        const { signal } = controller;
+        setBoundsOpen(false);
+        setCompare("later");
+        setFocusLabel(null);
+        onFocusDate?.(null);
+        onViewAnomaly?.(null);
+        async function load() {
+            let event: RiskEventView | undefined;
+            try {
+                // 预警链接的事件是权威来源。旧作季退出当前列表后仍可打开已发布事件。
+                if (riskId) event = await landRiskApi.get(landId, riskId, signal);
+                let data: RiskSummary;
+                try {
+                    data = await landRiskApi.summary(landId, event?.season_id || seasonId || undefined, signal);
+                } catch (error) {
+                    if (!event || !(error instanceof ApiError) || error.status !== 404) throw error;
+                    data = await landRiskApi.summary(landId, undefined, signal);
+                }
+                if (!signal.aborted) setResponse({ key: requestKey, data, event });
+            } catch (error) {
+                if (!signal.aborted) setResponse({
+                    key: requestKey,
+                    error: riskId && !event && error instanceof ApiError && error.status === 404 ? "missing" : "failed",
+                });
+            }
         }
+        void load();
+        return () => controller.abort();
+    }, [landId, seasonId, riskId, requestKey, onFocusDate, onViewAnomaly]);
+
+    useEffect(() => {
+        if (!historyOpen) return;
+        const controller = new AbortController();
+        void landRiskApi.history(landId, { signal: controller.signal }).then(
+            ({ items }) => { if (!controller.signal.aborted) setHistory({ land: landId, items, failed: false }); },
+            () => { if (!controller.signal.aborted) setHistory({ land: landId, items: [], failed: true }); },
+        );
+        return () => controller.abort();
+    }, [landId, historyOpen, retry]);
+
+    const active = response?.key === requestKey ? response : null;
+    const selectedEvent = active?.event;
+    useEffect(() => {
+        if (!selectedEvent) return;
+        const focus = riskMapFocusFromEvent(selectedEvent);
+        if (focus) {
+            onFocusDate?.(focus.date || null);
+            onViewAnomaly?.(focus);
+            setFocusLabel(focus.label || null);
+        }
+    }, [selectedEvent, onFocusDate, onViewAnomaly]);
+
+    const data = active?.data;
+    const error = active?.error;
+    const loading = !active;
+    const focused = selectedEvent ?? data?.primary;
+    const runAction = (kind: string | undefined, period = compare) => {
         if (kind === "view_season_bounds") {
             setBoundsOpen(true);
             return;
         }
-        const focus = riskMapFocusFromEvent(event);
+        if (kind !== "compare_patches" && kind !== "view_anomaly") return;
+        const focus = riskMapFocusFromEvent(focused, period);
         if (!focus) return;
-        if (kind === "compare_patches") {
-            const useEarlier = compare === "earlier";
-            onFocusDate?.(useEarlier ? focus.compareDate || focus.date || null : focus.date || null);
-            onViewAnomaly?.({
-                ...focus,
-                geometry: useEarlier ? focus.compareGeometry || focus.geometry : focus.geometry,
-            });
-            return;
-        }
-        if (kind === "view_anomaly") {
-            onFocusDate?.(focus.date || null);
-            onViewAnomaly?.(focus);
-        }
+        onFocusDate?.(focus.date || null);
+        onViewAnomaly?.(focus);
+        setFocusLabel(focus.label || null);
     };
 
     if (loading) {
@@ -117,8 +147,8 @@ export default function SeasonRiskCard({
                 </CardHeader>
                 <CardContent className="px-3 pb-3 pt-0">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                        <span>{t("loadFailed")}</span>
-                        <Button type="button" size="sm" variant="outline" onClick={() => void load()}>
+                        <span>{t(error === "missing" ? "eventMissing" : "loadFailed")}</span>
+                        <Button type="button" size="sm" variant="outline" onClick={() => setRetry(value => value + 1)}>
                             {t("retry")}
                         </Button>
                     </div>
@@ -128,7 +158,21 @@ export default function SeasonRiskCard({
     }
 
     if (!data) return null;
-    const headline = data.headline;
+    const selectedDate = observationDateFromRisk(selectedEvent);
+    const headline = selectedEvent ? {
+        summary: selectedEvent.summary,
+        card_status: selectedEvent.card_status ?? "waiting_input",
+        card_status_label: selectedEvent.card_status_label,
+        observed_label: selectedDate ? t("observedOn", { date: selectedDate }) : null,
+        action_kind: selectedEvent.action_kind ?? "none",
+        action_label: selectedEvent.action_label,
+    } : data.headline;
+    const historyResult = history?.land === landId ? history : null;
+    const detailAttribution = selectedEvent?.evidence?.attribution;
+    const bounds: RiskSeason[] = detailAttribution?.windows ?? data.attribution.windows;
+    const evidenceScenes: RiskEvidenceScene[] = selectedEvent?.evidence?.scenes ?? (
+        !selectedEvent || data.primary?.risk_id === selectedEvent.risk_id ? data.evidence_scenes : []
+    );
     const seasons = data.seasons || [];
 
     return (
@@ -136,20 +180,21 @@ export default function SeasonRiskCard({
             <CardHeader className="pb-2 pt-3 px-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <CardTitle className="text-xs font-semibold">{t("title")}</CardTitle>
-                    {seasons.length > 1 && (
+                    {(seasons.length > 1 || data.next_season || (selectedEvent && seasons.length > 0)) && (
                         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                             <span>{t("season")}</span>
                             <Select
-                                value={data.season?.season_id || ""}
-                                onValueChange={(value) => onSeasonChange?.(value || null)}
+                                value={selectedEvent?.season_id || seasonId || "__current__"}
+                                onValueChange={(value) => onSeasonChange?.(value === "__current__" ? null : value)}
                             >
                                 <SelectTrigger className="h-7 w-[min(100%,16rem)] px-2 text-xs">
-                                    <SelectValue />
+                                    <SelectValue placeholder={t("season")} />
                                 </SelectTrigger>
                                 <SelectContent>
+                                    <SelectItem value="__current__" className="text-xs">{t("currentSeason")}</SelectItem>
                                     {seasons.map((season) => (
                                         <SelectItem key={season.season_id} value={season.season_id} className="text-xs">
-                                            {(season.crop_label || season.start_date)
+                                            {(data.next_season?.season_id === season.season_id ? t("nextSeason") + " · " : "") + (season.crop_label || season.start_date)
                                                 + (season.end_date ? ` · ${season.start_date}–${season.end_date}` : "")
                                                 + (season.crop_confirmed ? "" : ` · ${t("cropPending")}`)}
                                         </SelectItem>
@@ -189,7 +234,7 @@ export default function SeasonRiskCard({
                                 aria-pressed={compare === key}
                                 onClick={() => {
                                     setCompare(key);
-                                    runAction("compare_patches");
+                                    runAction("compare_patches", key);
                                 }}
                                 className={cn(
                                     "rounded-full px-3 py-1 text-xs font-medium",
@@ -201,10 +246,11 @@ export default function SeasonRiskCard({
                         ))}
                     </div>
                 )}
+                {focusLabel && <p className="text-xs text-muted-foreground">{focusLabel}</p>}
                 {boundsOpen && (
                     <div className="rounded-md border bg-muted/30 px-3 py-2 text-xs leading-relaxed space-y-1">
                         <p className="font-medium text-foreground">{t("seasonBounds")}</p>
-                        {(data.attribution.windows || []).map((window) => (
+                        {bounds.map((window) => (
                             <p key={window.season_id}>
                                 {window.start_date} – {window.end_date || "…"}
                                 {window.crop_label ? ` · ${window.crop_label}` : ""}
@@ -216,9 +262,13 @@ export default function SeasonRiskCard({
                 <details className="text-xs text-muted-foreground" open={historyOpen} onToggle={(event) => setHistoryOpen((event.target as HTMLDetailsElement).open)}>
                     <summary className="w-fit cursor-pointer font-medium text-foreground">{t("history")}</summary>
                     <div className="mt-2 space-y-1.5">
-                        {(data.history || []).length === 0 ? (
+                        {!historyResult ? (
+                            <p role="status">{t("historyLoading")}</p>
+                        ) : historyResult.failed ? (
+                            <Button type="button" size="sm" variant="outline" onClick={() => setRetry(value => value + 1)}>{t("retry")}</Button>
+                        ) : historyResult.items.length === 0 ? (
                             <p>{t("historyEmpty")}</p>
-                        ) : data.history.map((item) => (
+                        ) : historyResult.items.map((item) => (
                             <button
                                 key={item.risk_id}
                                 type="button"
@@ -226,10 +276,7 @@ export default function SeasonRiskCard({
                                     "block w-full rounded-md border px-2 py-1.5 text-left text-foreground",
                                     riskId === item.risk_id && "border-primary",
                                 )}
-                                onClick={() => {
-                                    onSeasonChange?.(item.season_id);
-                                    runAction(item.action_kind, item);
-                                }}
+                                onClick={() => onRiskSelect?.(item)}
                             >
                                 <span className="font-medium">{item.summary}</span>
                                 {item.published_at && (
@@ -243,7 +290,7 @@ export default function SeasonRiskCard({
                     <summary className="w-fit cursor-pointer font-medium text-foreground">{t("evidence")}</summary>
                     <p className="mt-2">{t("evidenceNote")}</p>
                     <ul className="mt-1 space-y-1">
-                        {(data.evidence_scenes || []).map((scene) => (
+                        {evidenceScenes.map((scene) => (
                             <li key={`${scene.source_type}-${scene.source_id}`}>
                                 {scene.observed_at?.slice(0, 10) || scene.source_id}
                                 {" · "}

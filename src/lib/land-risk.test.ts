@@ -63,5 +63,17 @@ describe("risk presentation helpers", () => {
         const focus = riskMapFocusFromEvent(event);
         assert.equal(focus?.date, "2023-05-22");
         assert.equal(focus?.compareDate, "2023-04-07");
+        const earlier = riskMapFocusFromEvent(event, "earlier");
+        assert.equal(earlier?.date, "2023-04-07");
+        assert.equal(earlier?.compareDate, "2023-05-22");
+        assert.deepEqual(earlier?.geometry, { type: "Point", coordinates: [1, 1] });
+        assert.deepEqual(earlier?.compareGeometry, { type: "Point", coordinates: [0, 0] });
+    });
+
+    it("uses the local field date for a UTC observation after local midnight", () => {
+        assert.equal(observationDateFromRisk({
+            risk_id: "1", season_id: "s", risk_type: "growth_lag",
+            lifecycle: "monitoring", observed_at: "2025-07-01T17:00:00+00:00",
+        }), "2025-07-02");
     });
 });

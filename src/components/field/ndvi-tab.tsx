@@ -28,7 +28,7 @@ import { cn } from "@/lib/utils";
 import { useTranslations } from "next-intl";
 import EmergenceStatusBar from "@/components/field/emergence-status-bar";
 import SeasonRiskCard from "@/components/field/season-risk-card";
-import type { RiskMapFocus } from "@/lib/land-risk";
+import type { RiskEventView, RiskMapFocus } from "@/lib/land-risk";
 import { parseAgriLandId, type EmergenceMapView, type EmergenceSummary } from "@/lib/emergence";
 
 const NdviChart = dynamic(() => import("@/components/charts/ndvi-chart"), {
@@ -75,11 +75,11 @@ interface NdviTabProps {
     riskSeasonId?: string | null;
     riskId?: string | null;
     onRiskSeasonChange?: (seasonId: string | null) => void;
-    onRiskFocusDate?: (date: string | null) => void;
-    onViewRiskAnomaly?: (focus: RiskMapFocus) => void;
+    onRiskSelect?: (event: RiskEventView) => void;
+    onViewRiskAnomaly?: (focus: RiskMapFocus | null) => void;
 }
 
-export default function NdviTab({ landId, cropType, areaHa = null, landAreaMu = null, onShowLayer, onActiveIndexChange, activeIndexOverride, onDataLoaded, onAgriHeatmapChange, agriHeatMode, onAgriHeatModeChange, agriHeatmapEnabled = true, emergenceView = "class", onEmergenceViewChange, riskSeasonId, riskId, onRiskSeasonChange, onRiskFocusDate, onViewRiskAnomaly }: NdviTabProps) {
+export default function NdviTab({ landId, cropType, areaHa = null, landAreaMu = null, onShowLayer, onActiveIndexChange, activeIndexOverride, onDataLoaded, onAgriHeatmapChange, agriHeatMode, onAgriHeatModeChange, agriHeatmapEnabled = true, emergenceView = "class", onEmergenceViewChange, riskSeasonId, riskId, onRiskSeasonChange, onRiskSelect, onViewRiskAnomaly }: NdviTabProps) {
     const tMon = useTranslations("monitoring");
     // ── Index selector ───────────────────────────────
     const [activeIndex, setActiveIndex] = useState<IndexType>("NDVI");
@@ -93,7 +93,11 @@ export default function NdviTab({ landId, cropType, areaHa = null, landAreaMu = 
     const [emergenceSummary, setEmergenceSummary] = useState<EmergenceSummary | null>(null);
     const [emergenceReady, setEmergenceReady] = useState(false);
     const [emergenceError, setEmergenceError] = useState<string | null>(null);
-    const [riskFocusDate, setRiskFocusDate] = useState<string | null>(null);
+    const [riskFocus, setRiskFocus] = useState<{ date: string } | null>(null);
+    const focusRiskObservation = useCallback((date: string | null) => {
+        setRiskFocus(date ? { date } : null);
+        if (date) onAgriHeatModeChange?.("ndvi");
+    }, [onAgriHeatModeChange]);
 
     useEffect(() => {
         setEmergenceSummary(null);
@@ -261,14 +265,15 @@ export default function NdviTab({ landId, cropType, areaHa = null, landAreaMu = 
                 seasonId={riskSeasonId}
                 riskId={riskId}
                 onSeasonChange={onRiskSeasonChange}
-                onFocusDate={(date) => { setRiskFocusDate(date); onRiskFocusDate?.(date); }}
+                onRiskSelect={onRiskSelect}
+                onFocusDate={focusRiskObservation}
                 onViewAnomaly={onViewRiskAnomaly}
             />
 
             {/* ── Canonical S1/S2 scene products ── */}
             <AgriTimeseriesPanel
                 landId={landId}
-                focusDate={riskFocusDate}
+                riskFocus={riskFocus}
                 cropType={cropType}
                 areaHa={areaHa}
                 landAreaMu={landAreaMu}

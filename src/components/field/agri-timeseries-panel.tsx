@@ -591,7 +591,7 @@ export interface AgriTimeseriesPanelProps {
     /** Read / compute failures for the emergence status bar. */
     onEmergenceActivity?: (activity: { error: string | null }) => void;
     /** Jump the curve and heatmap to a risk-card observation date. */
-    focusDate?: string | null;
+    riskFocus?: { date: string } | null;
 }
 
 const MAX_RS_HISTORY_YEARS = 5;
@@ -698,7 +698,7 @@ export default function AgriTimeseriesPanel({
     emergenceView = "class",
     onEmergenceSummary,
     onEmergenceActivity,
-    focusDate,
+    riskFocus,
 }: AgriTimeseriesPanelProps) {
     const t = useTranslations("agriPanel");
     const te = useTranslations("emergence");
@@ -779,11 +779,6 @@ export default function AgriTimeseriesPanel({
     const [selectedDate, setSelectedDate] = useState<string | null>(null);
     const selectedDateRef = useRef<string | null>(null);
     selectedDateRef.current = selectedDate;
-
-    useEffect(() => {
-        if (!focusDate) return;
-        setSelectedDate(focusDate);
-    }, [focusDate]);
 
     const [heatmapLoading, setHeatmapLoading] = useState(false);
     const [heatmapError, setHeatmapError] = useState<"failed" | "tooLarge" | null>(null);
@@ -1218,6 +1213,33 @@ export default function AgriTimeseriesPanel({
             prev && dates.includes(prev) ? prev : (pickBestDefaultDate(scenes, series) ?? dates[dates.length - 1]),
         );
     }, [series, scenes]);
+
+    // 一次证据跳转只生效一次，随后用户仍可自由检视长势曲线。
+    const appliedRiskFocus = useRef<typeof riskFocus>(null);
+    useEffect(() => {
+        if (!riskFocus || riskFocus === appliedRiskFocus.current || loading || series !== "ndvi") return;
+        const { date } = riskFocus;
+        if (scenes.some((scene) => scene.sensor === "S2" && scene.date === date)) {
+            appliedRiskFocus.current = riskFocus;
+            setSelectedDate(date);
+            return;
+        }
+        // 旧事件可能在场景分页之外，只补查证据日，不改当前分页游标。
+        const controller = new AbortController();
+        void agriApi.scenes(landId, {
+            sensor: "S2", from: date, to: date, limit: 20, signal: controller.signal,
+        }).then(({ items }) => {
+            if (controller.signal.aborted || currentLandIdRef.current !== landId || !items.length) return;
+            setScenes((previous) => {
+                const seen = new Set(previous.map((item) => [item.sensor, item.date, item.scene_id].join("|")));
+                const added = items.filter((item) => !seen.has([item.sensor, item.date, item.scene_id].join("|")));
+                return [...previous, ...added].sort(compareAgriScenesChronologically);
+            });
+            appliedRiskFocus.current = riskFocus;
+            setSelectedDate(date);
+        }).catch(() => { /* 地图或日期读不到时，风险摘要仍保留证据。 */ });
+        return () => controller.abort();
+    }, [riskFocus, landId, loading, series, scenes]);
 
     const publishEmergence = useCallback((summary: EmergenceSummary | null) => {
         setEmergenceSummary(summary);
