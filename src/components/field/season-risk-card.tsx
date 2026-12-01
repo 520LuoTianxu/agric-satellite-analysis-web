@@ -17,8 +17,11 @@ import {
     type RiskSummary,
     type RiskSeason,
     type RiskEvidenceScene,
-    observationDateFromRisk,
     riskMapFocusFromEvent,
+    riskObservedDate,
+    groupRiskEventsBySeason,
+    seasonFromEvent,
+    riskTypeMessageKey,
 } from "@/lib/land-risk";
 
 interface SeasonRiskCardProps {
@@ -40,6 +43,20 @@ function statusVariant(status: string | undefined): "destructive" | "secondary" 
     if (status === "insufficient_data" || status === "waiting_input") return "secondary";
     if (status === "recovered") return "outline";
     return "outline";
+}
+
+function seasonWindowLabel(
+    t: (key: string, values?: Record<string, string>) => string,
+    season: Pick<RiskSeason, "start_date" | "end_date" | "crop_label" | "crop_confirmed"> | null | undefined,
+): string | null {
+    if (!season?.start_date) return null;
+    const window = season.end_date
+        ? t("seasonWindow", { start: season.start_date, end: season.end_date })
+        : t("seasonWindowOpen", { start: season.start_date });
+    const crop = season.crop_label
+        ? (season.crop_confirmed ? season.crop_label : t("cropJudged", { crop: season.crop_label }))
+        : t("cropPending");
+    return `${window} · ${crop}`;
 }
 
 export default function SeasonRiskCard({
@@ -179,7 +196,7 @@ export default function SeasonRiskCard({
     }
 
     if (!data) return null;
-    const selectedDate = observationDateFromRisk(selectedEvent);
+    const selectedDate = riskObservedDate(selectedEvent);
     const headline = selectedEvent ? {
         summary: selectedEvent.summary,
         card_status: selectedEvent.card_status ?? "waiting_input",
@@ -201,6 +218,52 @@ export default function SeasonRiskCard({
         !selectedEvent || data.primary?.risk_id === selectedEvent.risk_id ? data.evidence_scenes : []
     );
     const seasons = data.seasons || [];
+    const observedDate = riskObservedDate(selectedEvent) || (headline.observed_label ? null : riskObservedDate(data.primary));
+    const observedLabel = headline.observed_label
+        || (observedDate ? t("observedOn", { date: observedDate }) : null);
+    const focusSeason = seasonFromEvent(selectedEvent ?? data.primary, seasons);
+    const seasonLabel = seasonWindowLabel(t, focusSeason);
+    const currentEvents = (data.events || []).filter((item) => item.summary);
+    const currentGroups = groupRiskEventsBySeason(currentEvents, seasons);
+    const historyGroups = historyResult?.items
+        ? groupRiskEventsBySeason(historyResult.items, seasons)
+        : [];
+
+    const renderEventButton = (item: RiskEventView, opts?: { showSeason?: boolean }) => {
+        const when = riskObservedDate(item);
+        const seasonText = opts?.showSeason ? seasonWindowLabel(t, seasonFromEvent(item, seasons)) : null;
+        const typeLabel = t(riskTypeMessageKey(item.risk_type) as Parameters<typeof t>[0]);
+        const statusLabel = item.card_status_label || (item.card_status ? t(`status_${item.card_status}` as Parameters<typeof t>[0]) : null);
+        return (
+            <button
+                key={item.risk_id}
+                type="button"
+                className={cn(
+                    "block w-full rounded-md px-2.5 py-2 text-left transition-colors",
+                    riskId === item.risk_id ? "bg-muted/80 ring-1 ring-foreground/15" : "hover:bg-muted/40",
+                )}
+                onClick={() => onRiskSelect?.(item)}
+            >
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="text-[11px] font-semibold tracking-wide text-foreground">{typeLabel}</span>
+                    {statusLabel && (
+                        <Badge variant={statusVariant(item.card_status)} className="text-[10px] font-normal">
+                            {statusLabel}
+                        </Badge>
+                    )}
+                    {when && (
+                        <span className="text-[11px] tabular-nums text-muted-foreground">{t("observedOn", { date: when })}</span>
+                    )}
+                </div>
+                {seasonText && (
+                    <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">{seasonText}</p>
+                )}
+                {item.summary && (
+                    <p className="mt-1 text-sm leading-relaxed text-foreground">{item.summary}</p>
+                )}
+            </button>
+        );
+    };
 
     return (
         <Card>
@@ -233,14 +296,19 @@ export default function SeasonRiskCard({
                 </div>
             </CardHeader>
             <CardContent className="px-3 pb-3 pt-0 space-y-3">
-                <p className="text-sm font-medium leading-relaxed">{headline.summary || t("noPublished")}</p>
-                <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant={statusVariant(headline.card_status)} className="text-[10px]">
-                        {headline.card_status_label || t(`status_${headline.card_status}`)}
-                    </Badge>
-                    {headline.observed_label && (
-                        <span className="text-xs text-muted-foreground">{headline.observed_label}</span>
+                <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant={statusVariant(headline.card_status)} className="text-[10px]">
+                            {headline.card_status_label || t(`status_${headline.card_status}` as Parameters<typeof t>[0])}
+                        </Badge>
+                        {observedLabel && (
+                            <span className="text-xs tabular-nums text-muted-foreground">{observedLabel}</span>
+                        )}
+                    </div>
+                    {seasonLabel && (
+                        <p className="text-xs leading-snug text-muted-foreground">{seasonLabel}</p>
                     )}
+                    <p className="text-sm font-medium leading-relaxed">{headline.summary || t("noPublished")}</p>
                     {!readOnly && actionAvailable && headline.action_kind !== "none" && headline.action_label && (
                         <Button
                             type="button"
@@ -286,8 +354,16 @@ export default function SeasonRiskCard({
                         ))}
                     </div>
                 )}
+                {currentEvents.length > 0 && (
+                    <div>
+                        <p className="mb-1.5 text-[11px] font-medium text-muted-foreground">{t("thisSeasonEvents")}</p>
+                        <div className="space-y-1 border-l border-border pl-2.5">
+                            {currentGroups.flatMap((group) => group.items).map((item) => renderEventButton(item))}
+                        </div>
+                    </div>
+                )}
                 {(headline.greenup_supplement || data.supplements?.greenup) && (
-                    <div className="rounded-md border bg-muted/30 px-3 py-2 text-xs leading-relaxed">
+                    <div className="rounded-md bg-muted/30 px-3 py-2 text-xs leading-relaxed">
                         <p className="font-medium text-foreground">{t("greenupTitle")}</p>
                         <p>{(headline.greenup_supplement || data.supplements?.greenup)?.summary}</p>
                     </div>
@@ -311,28 +387,22 @@ export default function SeasonRiskCard({
                 )}
                 <details className="text-xs text-muted-foreground" open={historyOpen} onToggle={(event) => setHistoryOpen((event.target as HTMLDetailsElement).open)}>
                     <summary className="w-fit cursor-pointer font-medium text-foreground">{t("history")}</summary>
-                    <div className="mt-2 space-y-1.5">
+                    <div className="mt-2 space-y-3">
                         {!historyResult ? (
                             <p role="status">{t("historyLoading")}</p>
                         ) : historyResult.failed ? (
                             <Button type="button" size="sm" variant="outline" onClick={() => setRetry(value => value + 1)}>{t("retry")}</Button>
                         ) : historyResult.items.length === 0 ? (
                             <p>{t("historyEmpty")}</p>
-                        ) : historyResult.items.map((item) => (
-                            <button
-                                key={item.risk_id}
-                                type="button"
-                                className={cn(
-                                    "block w-full rounded-md border px-2 py-1.5 text-left text-foreground",
-                                    riskId === item.risk_id && "border-primary",
-                                )}
-                                onClick={() => onRiskSelect?.(item)}
-                            >
-                                <span className="font-medium">{item.summary}</span>
-                                {item.published_at && (
-                                    <span className="ml-2 text-muted-foreground">{item.published_at.slice(0, 10)}</span>
-                                )}
-                            </button>
+                        ) : historyGroups.map((group) => (
+                            <section key={group.seasonId} className="border-l border-border pl-2.5">
+                                <h3 className="mb-1 text-[11px] font-medium leading-snug text-muted-foreground">
+                                    {seasonWindowLabel(t, group.season) || t("season")}
+                                </h3>
+                                <div className="space-y-1">
+                                    {group.items.map((item) => renderEventButton(item))}
+                                </div>
+                            </section>
                         ))}
                     </div>
                 </details>

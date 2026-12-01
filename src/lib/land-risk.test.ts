@@ -11,6 +11,10 @@ import {
     type RiskEventView,
     chartWindowsFromSeasonBounds,
     seasonCropDisplay,
+    riskObservedDate,
+    groupRiskEventsBySeason,
+    seasonFromEvent,
+    riskTypeMessageKey,
 } from "./land-risk.ts";
 
 describe("risk deep links", () => {
@@ -192,5 +196,105 @@ describe("season bounds for the growth chart", () => {
             seasonCropDisplay({ crop_label: null, crop_confirmed: false }),
             { label: null, pending: true },
         );
+    });
+});
+
+describe("history observation dates and season grouping", () => {
+    const wheat = {
+        season_id: "optical:2023-11-08",
+        start_date: "2023-11-08",
+        end_date: "2024-05-26",
+        crop_label: "冬小麦",
+        crop_confirmed: false,
+        attribution_source: "optical_constraint",
+        confidence: "low",
+    };
+    const maize = {
+        season_id: "optical:2025-07-05",
+        start_date: "2025-07-05",
+        end_date: "2025-10-13",
+        crop_label: "夏玉米",
+        crop_confirmed: false,
+        attribution_source: "optical_constraint",
+        confidence: "low",
+    };
+
+    it("uses the observation date, not the publish date", () => {
+        const event: RiskEventView = {
+            risk_id: "a",
+            season_id: "optical:2023-11-08",
+            risk_type: "growth_lag",
+            lifecycle: "open",
+            observed_at: "2024-04-26T03:17:49.758000+00:00",
+            published_at: "2026-12-01T12:06:20.939885+00:00",
+            as_of: "2024-05-26T15:59:59.999999+00:00",
+            summary: "田内偏低区，长势持续偏低",
+        };
+        assert.equal(riskObservedDate(event), "2024-04-26");
+        assert.notEqual(riskObservedDate(event), "2026-12-01");
+        assert.equal(seasonFromEvent(event, [wheat])?.start_date, "2023-11-08");
+        assert.equal(seasonFromEvent(event, [wheat])?.end_date, "2024-05-26");
+    });
+
+    it("prefers event.season from the API when present", () => {
+        const event: RiskEventView = {
+            risk_id: "b",
+            season_id: "optical:2023-11-08",
+            risk_type: "growth_lag",
+            lifecycle: "open",
+            observed_at: "2024-04-26T03:17:49Z",
+            published_at: "2026-12-01T12:06:20Z",
+            season: {
+                season_id: "optical:2023-11-08",
+                start_date: "2023-11-08",
+                end_date: "2024-05-26",
+                crop_label: "冬小麦",
+                crop_confirmed: false,
+            },
+        };
+        assert.equal(seasonFromEvent(event)?.crop_label, "冬小麦");
+        assert.equal(riskTypeMessageKey("growth_lag"), "typeGrowthLag");
+    });
+
+    it("falls back to as_of rather than published_at when observed_at is missing", () => {
+        const event: RiskEventView = {
+            risk_id: "c",
+            season_id: "optical:2023-11-08",
+            risk_type: "growth_lag",
+            lifecycle: "open",
+            published_at: "2026-12-01T12:06:20Z",
+            as_of: "2024-05-26T15:59:59Z",
+        };
+        assert.equal(riskObservedDate(event), "2024-05-26");
+    });
+
+    it("groups history items by crop season and keeps later seasons first", () => {
+        const items: RiskEventView[] = [
+            {
+                risk_id: "1",
+                season_id: wheat.season_id,
+                risk_type: "growth_lag",
+                lifecycle: "open",
+                observed_at: "2024-04-26T03:00:00Z",
+                published_at: "2026-12-01T12:00:00Z",
+                summary: "田内偏低区，长势持续偏低",
+            },
+            {
+                risk_id: "2",
+                season_id: maize.season_id,
+                risk_type: "growth_lag",
+                lifecycle: "open",
+                observed_at: "2025-09-13T03:00:00Z",
+                published_at: "2026-12-01T12:00:00Z",
+                summary: "田内偏低区，长势持续偏低",
+            },
+        ];
+        const groups = groupRiskEventsBySeason(items, [wheat, maize]);
+        assert.equal(groups.length, 2);
+        assert.equal(groups[0].seasonId, maize.season_id);
+        assert.equal(groups[0].season?.crop_label, "夏玉米");
+        assert.equal(riskObservedDate(groups[0].items[0]), "2025-09-13");
+        assert.equal(groups[1].seasonId, wheat.season_id);
+        assert.equal(riskObservedDate(groups[1].items[0]), "2024-04-26");
     });
 });

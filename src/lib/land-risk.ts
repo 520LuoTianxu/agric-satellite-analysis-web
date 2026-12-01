@@ -98,8 +98,11 @@ export interface RiskEventView {
     evaluated_at?: string;
     published_at?: string | null;
     as_of?: string;
+    first_observed_at?: string | null;
+    last_observed_at?: string | null;
     evidence?: Record<string, any> | null;
     alert_eligible?: boolean;
+    season?: Pick<RiskSeason, "season_id" | "start_date" | "end_date" | "crop_label" | "crop_confirmed"> | null;
 }
 
 export interface RiskEvidenceScene {
@@ -327,4 +330,78 @@ export function seasonCropDisplay(
     if (!crop) return { label: null, pending: true };
     if (season?.crop_confirmed) return { label: crop, pending: false };
     return { label: `${judgedPrefix}${crop}`, pending: false };
+}
+
+
+export function shanghaiCalendarDate(value: string | null | undefined): string | null {
+    if (!value) return null;
+    const text = value.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+    const time = new Date(text);
+    if (!Number.isFinite(time.getTime())) return null;
+    return time.toLocaleDateString("sv-SE", { timeZone: "Asia/Shanghai" });
+}
+
+/** 列表和卡片只展示实际观测日或事件 as_of，不得使用发布时间。 */
+export function riskObservedDate(event: RiskEventView | null | undefined): string | null {
+    return observationDateFromRisk(event)
+        || shanghaiCalendarDate(event?.as_of)
+        || shanghaiCalendarDate(event?.first_observed_at)
+        || shanghaiCalendarDate(event?.last_observed_at)
+        || null;
+}
+
+export function seasonFromEvent(
+    event: RiskEventView | null | undefined,
+    seasons: RiskSeason[] = [],
+): Pick<RiskSeason, "season_id" | "start_date" | "end_date" | "crop_label" | "crop_confirmed"> | null {
+    if (event?.season?.start_date) return event.season;
+    const found = seasons.find((item) => item.season_id === event?.season_id);
+    return found ?? null;
+}
+
+export function groupRiskEventsBySeason(
+    items: RiskEventView[],
+    seasons: RiskSeason[] = [],
+): Array<{
+    seasonId: string;
+    season: Pick<RiskSeason, "season_id" | "start_date" | "end_date" | "crop_label" | "crop_confirmed"> | null;
+    items: RiskEventView[];
+}> {
+    const groups = new Map<string, {
+        season: Pick<RiskSeason, "season_id" | "start_date" | "end_date" | "crop_label" | "crop_confirmed"> | null;
+        items: RiskEventView[];
+    }>();
+    for (const item of items) {
+        const season = seasonFromEvent(item, seasons);
+        const seasonId = season?.season_id || item.season_id || "unknown";
+        const group = groups.get(seasonId) ?? { season, items: [] };
+        if (!group.season && season) group.season = season;
+        group.items.push(item);
+        groups.set(seasonId, group);
+    }
+    const result = [...groups.entries()].map(([seasonId, group]) => ({
+        seasonId,
+        season: group.season,
+        items: [...group.items].sort((a, b) => (riskObservedDate(b) || "").localeCompare(riskObservedDate(a) || "")),
+    }));
+    result.sort((a, b) => (b.season?.start_date || "").localeCompare(a.season?.start_date || ""));
+    return result;
+}
+
+export const RISK_TYPE_KEYS = {
+    growth_lag: "typeGrowthLag",
+    patch_expansion: "typePatchReplay",
+    dual_season: "typeDualSeason",
+    season_status: "typeSeasonStatus",
+    greenup_offset: "typeGreenup",
+    emergence_gap: "typeEmergence",
+    stable_low_zone: "typeStableLow",
+    post_rain_ponding: "typePonding",
+    canopy_moisture: "typeMoisture",
+    post_wind_lodging: "typeLodging",
+} as const;
+
+export function riskTypeMessageKey(riskType: string | null | undefined): string {
+    return RISK_TYPE_KEYS[riskType as keyof typeof RISK_TYPE_KEYS] || "typeOther";
 }
