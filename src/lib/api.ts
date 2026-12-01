@@ -4,7 +4,7 @@ import { buildLandWeatherPath } from "@/lib/land-weather";
 import { getAlertSession } from "@/lib/alert-session";
 import type { RiskAlertList, RiskSummary, RiskEventView } from "@/lib/land-risk";
 import { mutate as mutateCache } from "swr";
-import { AUTH_KEYS, getItem } from "@/lib/auth/storage";
+import { AUTH_KEYS, getBmsToken, getItem } from "@/lib/auth/storage";
 import { readJointLoginData } from "@/lib/auth/session";
 import { getXiangheLandSession, xiangheLandHeaders } from "@/lib/auth/xianghe-land";
 
@@ -619,6 +619,45 @@ export interface BackfillStatusResponse {
     message: string;
 }
 
+
+export type DataBootstrapStatus = "queued" | "skipped" | "failed";
+
+export interface DataBootstrapSideResult {
+    status: DataBootstrapStatus;
+    reason: string | null;
+    job_ids: string[];
+    work_item_ids: string[];
+    task_ids: string[];
+    note: string | null;
+}
+
+export interface LandDataBootstrapRequest {
+    start: string;
+    end?: string;
+}
+
+export interface LandDataBootstrapResponse {
+    land_id: string;
+    start: string;
+    end: string;
+    timezone: string;
+    request_job_id: string;
+    satellite: DataBootstrapSideResult;
+    weather: DataBootstrapSideResult;
+    soil: DataBootstrapSideResult;
+    risk: DataBootstrapSideResult;
+}
+
+function landBootstrapHeaders(): Record<string, string> {
+    const token = getBmsToken();
+    if (!token) throw new ApiError(401, "运维登录已失效，请重新登录");
+    const baseId = readJointLoginData()?.xiangheBaseId || getItem(AUTH_KEYS.activeBaseId);
+    return {
+        Authorization: "Bearer " + token.replace(/^Bearer\s+/i, ""),
+        ...(baseId ? { "Hr-Base-Id": baseId } : {}),
+    };
+}
+
 export const landsApi = {
     list: (opts: { farm_id?: string; group_id?: string; q?: string; limit?: number; offset?: number } = {}, signal?: AbortSignal) => {
         const params = new URLSearchParams({
@@ -722,6 +761,21 @@ export const landsApi = {
             `/lands/${landId}/backfill-status`,
             { signal },
         ),
+
+    searchBootstrapLands: (query: string, signal?: AbortSignal) => {
+        const params = new URLSearchParams({ q: query });
+        return apiFetch<Paginated<LandParcel>>("/lands/data-bootstrap/search?" + params, {
+            headers: landBootstrapHeaders(), signal,
+        });
+    },
+    dataBootstrap: (landId: string, body: LandDataBootstrapRequest) => {
+        const payload: LandDataBootstrapRequest = { start: body.start };
+        if (body.end?.trim()) payload.end = body.end.trim();
+        return apiFetch<LandDataBootstrapResponse>(
+            `/lands/${encodeURIComponent(landId)}/data-bootstrap`,
+            { method: "POST", body: JSON.stringify(payload), headers: landBootstrapHeaders() },
+        );
+    },
 };
 
 // ── Monitoring ───────────────────────────────────────────────────────
