@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
     bootstrapDispatchSummary,
+    bootstrapNotice,
     buildBootstrapPayload,
     isDispatchOnlyResult,
     landSearchLabel,
@@ -63,5 +64,14 @@ describe("land data bootstrap helpers", () => {
         assert.equal(summary[1].status, "skipped");
         assert.match(sideDetail(skipped), /weather_already_present/);
         assert.equal(isDispatchOnlyResult(result()), true);
+    });
+    it("distinguishes all skipped, partial errors, and newly queued work", () => {
+        const onlySkipped = { satellite: skipped, weather: skipped, soil: skipped, risk: skipped };
+        const failed: DataBootstrapSideResult = { ...skipped, status: "failed", reason: "satellite_dispatch_failed" };
+        assert.equal(bootstrapNotice(result(onlySkipped)), "skipped");
+        assert.equal(bootstrapNotice(result({ ...onlySkipped, satellite: failed })), "failed");
+        assert.equal(bootstrapNotice(result({ satellite: failed })), "partial");
+        assert.equal(bootstrapNotice(result()), "queued");
+        assert.equal(bootstrapDispatchSummary(result({ satellite: failed }))[0].status, "failed");
     });
 });

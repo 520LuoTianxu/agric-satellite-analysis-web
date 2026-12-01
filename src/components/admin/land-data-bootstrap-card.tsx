@@ -12,6 +12,7 @@ import { canAccessPrivilegedMenus } from "@/lib/auth/privileged-access";
 import { landsApi, type LandDataBootstrapResponse, type LandParcel } from "@/lib/api";
 import {
     bootstrapDispatchSummary,
+    bootstrapNotice,
     buildBootstrapPayload,
     landSearchLabel,
 } from "@/lib/land-data-bootstrap";
@@ -41,7 +42,7 @@ export function LandDataBootstrapCard() {
     useEffect(() => {
         abortRef.current?.abort();
         const needle = query.trim();
-        if (!needle || (selected && landSearchLabel(selected) === needle)) {
+        if (!allowed || !needle || (selected && landSearchLabel(selected) === needle)) {
             setResults([]);
             setSearching(false);
             setSearchError(null);
@@ -53,7 +54,7 @@ export function LandDataBootstrapCard() {
             setSearching(true);
             setSearchError(null);
             try {
-                const page = await landsApi.list({ q: needle, limit: 20 }, controller.signal);
+                const page = await landsApi.searchBootstrapLands(needle, controller.signal);
                 if (!controller.signal.aborted) setResults(page.items);
             } catch (err) {
                 if (controller.signal.aborted) return;
@@ -67,9 +68,22 @@ export function LandDataBootstrapCard() {
             window.clearTimeout(timer);
             abortRef.current?.abort();
         };
-    }, [query, selected, t]);
+    }, [allowed, query, selected, t]);
 
     if (!allowed) return null;
+
+    function reasonLabel(reason: string | null) {
+        if (!reason) return null;
+        if (reason.endsWith("_already_queued")) return t("bootstrapAlreadyQueued");
+        if (reason.endsWith("_already_present") || reason === "soil_profile_present"
+            || reason === "risk_already_evaluated" || reason === "satellite_already_checked") {
+            return t("bootstrapAlreadyCovered");
+        }
+        if (reason === "invalid_geometry") return t("bootstrapInvalidBoundary");
+        if (reason === "weather_not_yet_historical") return t("bootstrapWeatherNotHistorical");
+        return null;
+    }
+
 
     function chooseLand(land: LandParcel) {
         setSelected(land);
@@ -96,7 +110,12 @@ export function LandDataBootstrapCard() {
         try {
             const result = await landsApi.dataBootstrap(selected.land_id, buildBootstrapPayload(start, end));
             setDispatch(result);
-            setNotice(t("bootstrapQueuedHint"));
+            const outcome = bootstrapNotice(result);
+            if (outcome === "failed" || outcome === "partial") {
+                setError(t(outcome === "failed" ? "bootstrapFailed" : "bootstrapPartialHint"));
+            } else {
+                setNotice(t(outcome === "queued" ? "bootstrapQueuedHint" : "bootstrapSkippedHint"));
+            }
         } catch (err) {
             setError(err instanceof Error ? err.message : t("bootstrapFailed"));
         } finally {
@@ -127,10 +146,14 @@ export function LandDataBootstrapCard() {
                                 setQuery(event.target.value);
                                 setSelected(null);
                                 setDispatch(null);
+                                setNotice(null);
+                                setError(null);
+                                setResults([]);
                             }}
                             placeholder={t("bootstrapSearchPlaceholder")}
                             className="pl-9"
                             autoComplete="off"
+                            disabled={submitting}
                         />
                         {searching && <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
                     </div>
@@ -143,6 +166,7 @@ export function LandDataBootstrapCard() {
                                         type="button"
                                         className="flex w-full items-start gap-2 px-3 py-2 text-left hover:bg-primary-subtle"
                                         onClick={() => chooseLand(land)}
+                                        disabled={submitting}
                                     >
                                         <MapPinned className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                                         <span>
@@ -169,13 +193,13 @@ export function LandDataBootstrapCard() {
                         <label className="text-xs font-medium text-muted-foreground" htmlFor="ops-bootstrap-start">
                             {t("bootstrapStart")}
                         </label>
-                        <Input id="ops-bootstrap-start" type="date" value={start} onChange={(event) => setStart(event.target.value)} required />
+                        <Input id="ops-bootstrap-start" type="date" value={start} disabled={submitting} onChange={(event) => setStart(event.target.value)} required />
                     </div>
                     <div className="space-y-2">
                         <label className="text-xs font-medium text-muted-foreground" htmlFor="ops-bootstrap-end">
                             {t("bootstrapEnd")}
                         </label>
-                        <Input id="ops-bootstrap-end" type="date" value={end} onChange={(event) => setEnd(event.target.value)} />
+                        <Input id="ops-bootstrap-end" type="date" value={end} disabled={submitting} onChange={(event) => setEnd(event.target.value)} />
                     </div>
                 </div>
 
@@ -211,13 +235,13 @@ export function LandDataBootstrapCard() {
                                     <div className="flex items-center gap-2">
                                         <span className="text-sm font-medium">{t(`bootstrapSide.${side.key}`)}</span>
                                         <Badge
-                                            variant={side.status === "queued" ? "default" : "outline"}
+                                            variant={side.status === "queued" ? "default" : side.status === "failed" ? "destructive" : "outline"}
                                             className={cn(side.status === "skipped" && "text-muted-foreground")}
                                         >
-                                            {t(side.status === "queued" ? "bootstrapQueued" : "bootstrapSkipped")}
+                                            {t(side.status === "queued" ? "bootstrapQueued" : side.status === "failed" ? "bootstrapSideFailed" : "bootstrapSkipped")}
                                         </Badge>
                                     </div>
-                                    <p className="text-xs text-muted-foreground sm:max-w-xl sm:text-right">{side.detail || t("bootstrapNoDetail")}</p>
+                                    <p className="text-xs text-muted-foreground sm:max-w-xl sm:text-right">{[reasonLabel(side.reason), side.detail].filter(Boolean).join(" · ") || t("bootstrapNoDetail")}</p>
                                 </li>
                             ))}
                         </ul>

@@ -1,5 +1,6 @@
 import type {
     DataBootstrapSideResult,
+    DataBootstrapStatus,
     LandDataBootstrapRequest,
     LandDataBootstrapResponse,
     LandParcel,
@@ -19,13 +20,13 @@ export function buildBootstrapPayload(start: string, end?: string): LandDataBoot
     return payload;
 }
 
-export function sideStatusLabel(side: DataBootstrapSideResult): "queued" | "skipped" {
-    return side.status === "queued" ? "queued" : "skipped";
+export function sideStatusLabel(side: DataBootstrapSideResult): DataBootstrapStatus {
+    return side.status;
 }
 
-export function sideDetail(side: DataBootstrapSideResult): string {
+export function sideDetail(side: DataBootstrapSideResult, reasonLabel = side.reason): string {
     const bits: string[] = [];
-    if (side.reason) bits.push(side.reason);
+    if (reasonLabel) bits.push(reasonLabel);
     if (side.note) bits.push(side.note);
     if (side.job_ids.length) bits.push(`jobs ${side.job_ids.join(", ")}`);
     return bits.join(" · ");
@@ -33,13 +34,15 @@ export function sideDetail(side: DataBootstrapSideResult): string {
 
 export function bootstrapDispatchSummary(result: LandDataBootstrapResponse): {
     key: BootstrapSideKey;
-    status: "queued" | "skipped";
+    status: DataBootstrapStatus;
     detail: string;
+    reason: string | null;
 }[] {
     return BOOTSTRAP_SIDES.map((key) => ({
         key,
         status: sideStatusLabel(result[key]),
-        detail: sideDetail(result[key]),
+        detail: sideDetail(result[key], null),
+        reason: result[key].reason,
     }));
 }
 
@@ -47,6 +50,16 @@ export function bootstrapDispatchSummary(result: LandDataBootstrapResponse): {
 export function isDispatchOnlyResult(result: LandDataBootstrapResponse): boolean {
     return Boolean(result.request_job_id) && BOOTSTRAP_SIDES.every((key) => {
         const status = result[key]?.status;
-        return status === "queued" || status === "skipped";
+        return status === "queued" || status === "skipped" || status === "failed";
     });
+}
+
+
+export function bootstrapNotice(result: LandDataBootstrapResponse): "queued" | "skipped" | "partial" | "failed" {
+    const sides = BOOTSTRAP_SIDES.map(key => result[key]);
+    const queued = sides.some(side => side.status === "queued");
+    const failed = sides.some(side => side.status === "failed" || side.reason === "satellite_dispatch_failed"
+        || side.reason === "publish_failed" || side.reason === "land_risk_unavailable");
+    if (failed) return queued ? "partial" : "failed";
+    return queued ? "queued" : "skipped";
 }
