@@ -18,8 +18,8 @@ import {
 import { ObservationDateRail } from "@/components/charts/chart-date-rail";
 import { formatObservationDate } from "@/components/charts/index-readout";
 import { useLocale, useTranslations } from "next-intl";
-import { monthsInWindows, type Phenology } from "@/lib/parcel-insights";
-import PhenologyPicker from "./phenology-picker";
+import { monthsInWindows } from "@/lib/parcel-insights";
+import { chartWindowsFromSeasonBounds, type RiskSeason } from "@/lib/land-risk";
 import { rasterizeEmergenceLayer } from "@/lib/emergence-raster";
 import {
     autumnSeasonKeyFromSowingDate,
@@ -592,6 +592,8 @@ export interface AgriTimeseriesPanelProps {
     onEmergenceActivity?: (activity: { error: string | null }) => void;
     /** Jump the curve and heatmap to a risk-card observation date. */
     riskFocus?: { date: string; series: "ndvi" | "ndmi" | "mndwi" | "vv" } | null;
+    /** 风险卡「两季边界」，供长势折线图生育期色带使用。 */
+    seasonBounds?: ReadonlyArray<Pick<RiskSeason, "start_date" | "end_date">>;
 }
 
 const MAX_RS_HISTORY_YEARS = 5;
@@ -699,6 +701,7 @@ export default function AgriTimeseriesPanel({
     onEmergenceSummary,
     onEmergenceActivity,
     riskFocus,
+    seasonBounds,
 }: AgriTimeseriesPanelProps) {
     const t = useTranslations("agriPanel");
     const te = useTranslations("emergence");
@@ -716,19 +719,20 @@ export default function AgriTimeseriesPanel({
     const [cropCatalog, setCropCatalog] = useState<CropOption[]>([]);
     /** Growing-season windows for this pull (rotation = multi; intercrop = crops length 2). */
     const [seasonWindows, setSeasonWindows] = useState<SeasonWindowDraft[]>([]);
-    const [inferredPhenology, setInferredPhenology] = useState<Phenology | null>(null);
-    // 分析窗口来自有效影像或用户选择；未识别出窗口时不回退到夏玉米日历。
+    // 折线图生育期色带绑定风险卡两季边界；拉数对话框里的窗口不替代这套边界。
+    const chartSeasonWindows = useMemo(() => {
+        const fromBounds = chartWindowsFromSeasonBounds(seasonBounds);
+        if (fromBounds.length) return fromBounds;
+        return seasonWindows.filter(({ start_date, end_date }) =>
+            start_date && end_date && start_date <= end_date,
+        );
+    }, [seasonBounds, seasonWindows]);
+    // 分析窗口来自两季边界或用户选择；未识别出窗口时不回退到夏玉米日历。
     // 日期窗比月份集合更严格，避免把同月的休耕期或其他年份误判为本茬旱情。
-    const isWithinSeason = useCallback((day: string) => seasonWindows.some(window =>
+    const isWithinSeason = useCallback((day: string) => chartSeasonWindows.some(window =>
         window.start_date && window.end_date && window.start_date <= day && day <= window.end_date
-    ), [seasonWindows]);
-    const seasonMonths = useMemo(() => monthsInWindows(seasonWindows), [seasonWindows]);
-    const chartSeasonWindows = useMemo(() => seasonWindows.filter(({ start_date, end_date }) =>
-        start_date && end_date && start_date <= end_date,
-    ), [seasonWindows]);
-    const seasonPeakDates = useMemo(() => (inferredPhenology?.windows ?? []).flatMap(({ peak_date }) =>
-        peak_date && isWithinSeason(peak_date) ? [peak_date] : [],
-    ), [inferredPhenology, isWithinSeason]);
+    ), [chartSeasonWindows]);
+    const seasonMonths = useMemo(() => monthsInWindows(chartSeasonWindows), [chartSeasonWindows]);
     const [backfillProgress, setBackfillProgress] = useState<BackfillStatusResponse | null>(null);
     const [pullTask, setPullTask] = useState<SatellitePullTask>("imagery");
     const pullTaskRef = useRef<SatellitePullTask>("imagery");
@@ -850,7 +854,7 @@ export default function AgriTimeseriesPanel({
         };
     }, [cropType]);
 
-    useEffect(() => { setSeasonWindows([]); setInferredPhenology(null); }, [landId]);
+    useEffect(() => { setSeasonWindows([]); }, [landId]);
 
     useEffect(() => {
         if (!landId) return;
@@ -2239,17 +2243,6 @@ export default function AgriTimeseriesPanel({
                 </div>
             </CardHeader>
             <CardContent className="space-y-3 p-3 max-md:space-y-2 max-md:p-0">
-                <div className="max-md:hidden">
-                <PhenologyPicker landId={landId}
-                    onLoaded={data => {
-                        setInferredPhenology(data);
-                        setSeasonWindows(current => current.length ? current : (data.windows ?? []).slice(-MAX_SEASON_WINDOWS).map(window => ({
-                            id: newWindowId(), start_date: window.start_date || window.observed_start || "",
-                            end_date: window.end_date || window.observed_end || "", crops: cropOption?.key ? [cropOption.key] : [], label: t("remoteSensingWindow"),
-                        })));
-                    }}
-                    onSelect={window => setSeasonWindows([{ id: newWindowId(), start_date: window.start_date!, end_date: window.end_date!, crops: cropOption?.key ? [cropOption.key] : [], label: t("remoteSensingWindow") }])} />
-                </div>
                 <IndexExplainer index={series} />
                 <Dialog open={refreshDateOpen} onOpenChange={setRefreshDateOpen}>
                     <DialogContent className="sm:max-w-lg">
@@ -2529,7 +2522,6 @@ export default function AgriTimeseriesPanel({
                                     <SeriesSwitcher series={series} keys={availableKeys} onChange={setSeries} />
                                 )}
                                     seasonWindows={seriesSeasonWindows}
-                                    seasonPeakDates={series === "ndvi" ? seasonPeakDates : undefined}
                                     eventMarks={
                                         series === "drought" || series === "ndvi" || series === "ndmi"
                                             ? ndviEventMarks
