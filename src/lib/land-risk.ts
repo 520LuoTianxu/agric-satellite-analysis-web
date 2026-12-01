@@ -305,3 +305,26 @@ export function cropContextLabel(crop: RiskCropContext | null | undefined): stri
 export function missingDataIsNotClear(status: RiskCardStatus | undefined): boolean {
     return status === "waiting_input" || status === "insufficient_data";
 }
+
+
+/** 长势折线图的生育期色带必须使用风险卡「两季边界」，不要用自动识别窗口。 */
+export function chartWindowsFromSeasonBounds(
+    windows: ReadonlyArray<{ start_date?: string | null; end_date?: string | null }> | null | undefined,
+): Array<{ start_date: string; end_date: string }> {
+    return (windows ?? []).flatMap((window) => {
+        const start = window.start_date || "";
+        const end = window.end_date || "";
+        return start && end && start <= end ? [{ start_date: start, end_date: end }] : [];
+    });
+}
+
+/** 有判断或方案作物名时展示作物名；只有未命名窗口才显示作物待确认。 */
+export function seasonCropDisplay(
+    season: { crop_label?: string | null; crop_confirmed?: boolean } | null | undefined,
+    judgedPrefix = "判断为",
+): { label: string | null; pending: boolean } {
+    const crop = season?.crop_label?.trim() || "";
+    if (!crop) return { label: null, pending: true };
+    if (season?.crop_confirmed) return { label: crop, pending: false };
+    return { label: `${judgedPrefix}${crop}`, pending: false };
+}

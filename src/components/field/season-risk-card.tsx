@@ -32,6 +32,7 @@ interface SeasonRiskCardProps {
     readOnly?: boolean;
     stableLowOn?: boolean;
     onToggleStableLow?: (layer: RiskStableLowLayer | null, on: boolean) => void;
+    onSeasonBounds?: (windows: RiskSeason[]) => void;
 }
 
 function statusVariant(status: string | undefined): "destructive" | "secondary" | "outline" | "default" {
@@ -43,7 +44,7 @@ function statusVariant(status: string | undefined): "destructive" | "secondary" 
 
 export default function SeasonRiskCard({
     landId, seasonId, riskId, onSeasonChange, onRiskSelect, onFocusDate, onViewAnomaly,
-    readOnly = false, stableLowOn = false, onToggleStableLow,
+    readOnly = false, stableLowOn = false, onToggleStableLow, onSeasonBounds,
 }: SeasonRiskCardProps) {
     const t = useTranslations("seasonRisk");
     const [retry, setRetry] = useState(0);
@@ -97,6 +98,12 @@ export default function SeasonRiskCard({
         void load();
         return () => controller.abort();
     }, [landId, seasonId, riskId, requestKey, onFocusDate, onViewAnomaly]);
+
+    useEffect(() => {
+        if (!onSeasonBounds) return;
+        if (!response || response.key !== requestKey) return;
+        onSeasonBounds(response.data?.attribution?.windows ?? response.data?.seasons ?? []);
+    }, [onSeasonBounds, requestKey, response]);
 
     useEffect(() => {
         if (!historyOpen) return;
@@ -214,9 +221,9 @@ export default function SeasonRiskCard({
                                     <SelectItem value="__current__" className="text-xs">{t("currentSeason")}</SelectItem>
                                     {seasons.map((season) => (
                                         <SelectItem key={season.season_id} value={season.season_id} className="text-xs">
-                                            {(data.next_season?.season_id === season.season_id ? t("nextSeason") + " · " : "") + (season.crop_label || season.start_date)
+                                            {(data.next_season?.season_id === season.season_id ? t("nextSeason") + " · " : "") + (season.crop_label ? (season.crop_confirmed ? season.crop_label : t("cropJudged", { crop: season.crop_label })) : season.start_date)
                                                 + (season.end_date ? ` · ${season.start_date}–${season.end_date}` : "")
-                                                + (season.crop_confirmed ? "" : ` · ${t("cropPending")}`)}
+                                                + (season.crop_label || season.crop_confirmed ? "" : ` · ${t("cropPending")}`)}
                                         </SelectItem>
                                     ))}
                                 </SelectContent>
@@ -273,8 +280,8 @@ export default function SeasonRiskCard({
                         {bounds.map((window) => (
                             <p key={window.season_id}>
                                 {window.start_date} – {window.end_date || "…"}
-                                {window.crop_label ? ` · ${window.crop_label}` : ""}
-                                {window.crop_confirmed ? "" : ` · ${t("cropPending")}`}
+                                {window.crop_label ? ` · ${window.crop_confirmed ? window.crop_label : t("cropJudged", { crop: window.crop_label })}` : ""}
+                                {window.crop_label || window.crop_confirmed ? "" : ` · ${t("cropPending")}`}
                             </p>
                         ))}
                     </div>

@@ -28,7 +28,7 @@ import { cn } from "@/lib/utils";
 import { useTranslations } from "next-intl";
 import EmergenceStatusBar from "@/components/field/emergence-status-bar";
 import SeasonRiskCard from "@/components/field/season-risk-card";
-import type { RiskEventView, RiskMapFocus, RiskChartSeries, RiskStableLowLayer } from "@/lib/land-risk";
+import type { RiskEventView, RiskMapFocus, RiskChartSeries, RiskSeason, RiskStableLowLayer } from "@/lib/land-risk";
 import { parseAgriLandId, type EmergenceMapView, type EmergenceSummary } from "@/lib/emergence";
 
 const NdviChart = dynamic(() => import("@/components/charts/ndvi-chart"), {
@@ -97,6 +97,7 @@ export default function NdviTab({ landId, cropType, areaHa = null, landAreaMu = 
     const [emergenceReady, setEmergenceReady] = useState(false);
     const [emergenceError, setEmergenceError] = useState<string | null>(null);
     const [riskFocus, setRiskFocus] = useState<{ date: string; series: RiskChartSeries } | null>(null);
+    const [seasonBounds, setSeasonBounds] = useState<RiskSeason[]>([]);
     const focusRiskObservation = useCallback((date: string | null, series: RiskChartSeries = "ndvi") => {
         setRiskFocus(date ? { date, series } : null);
         if (date) onAgriHeatModeChange?.(series);
@@ -106,6 +107,7 @@ export default function NdviTab({ landId, cropType, areaHa = null, landAreaMu = 
         setEmergenceSummary(null);
         setEmergenceReady(false);
         setEmergenceError(null);
+        setSeasonBounds([]);
     }, [landId]);
 
     // ── Selected date ────────────────────────────────
@@ -274,12 +276,14 @@ export default function NdviTab({ landId, cropType, areaHa = null, landAreaMu = 
                 readOnly={riskReadOnly}
                 stableLowOn={stableLowOn}
                 onToggleStableLow={onToggleStableLow}
+                onSeasonBounds={setSeasonBounds}
             />
 
             {/* ── Canonical S1/S2 scene products ── */}
             <AgriTimeseriesPanel
                 landId={landId}
                 riskFocus={riskFocus}
+                seasonBounds={seasonBounds}
                 cropType={cropType}
                 areaHa={areaHa}
                 landAreaMu={landAreaMu}

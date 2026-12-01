@@ -9,6 +9,8 @@ import {
     riskMapFocusFromEvent,
     eventIsAlertEligible,
     type RiskEventView,
+    chartWindowsFromSeasonBounds,
+    seasonCropDisplay,
 } from "./land-risk.ts";
 
 describe("risk deep links", () => {
@@ -158,5 +160,37 @@ describe("phase 2 focus and eligibility", () => {
         };
         assert.equal(riskMapFocusFromEvent(event)?.series, "ndmi");
         assert.equal(riskMapFocusFromEvent(event)?.date, "2026-07-18");
+    });
+});
+
+describe("season bounds for the growth chart", () => {
+    it("keeps the merged overwinter window continuous and does not invent a January split", () => {
+        const bounds = [
+            { start_date: "2023-02-16", end_date: "2023-06-01" },
+            { start_date: "2023-07-06", end_date: "2023-09-14" },
+            { start_date: "2023-11-08", end_date: "2024-05-26" },
+            { start_date: "2024-11-02", end_date: "2025-05-26" },
+            { start_date: "2025-07-05", end_date: "2025-10-13" },
+            { start_date: "2025-11-22", end_date: "2026-05-11" },
+        ];
+        const windows = chartWindowsFromSeasonBounds(bounds);
+        assert.deepEqual(windows.at(-1), { start_date: "2025-11-22", end_date: "2026-05-11" });
+        assert.equal(windows.some((window) => window.end_date === "2026-01-11"), false);
+        assert.equal(windows.some((window) => window.start_date === "2026-01-21"), false);
+    });
+
+    it("shows judged crop names instead of pending when a fallback label exists", () => {
+        assert.deepEqual(
+            seasonCropDisplay({ crop_label: "冬小麦", crop_confirmed: false }),
+            { label: "判断为冬小麦", pending: false },
+        );
+        assert.deepEqual(
+            seasonCropDisplay({ crop_label: "夏玉米", crop_confirmed: true }),
+            { label: "夏玉米", pending: false },
+        );
+        assert.deepEqual(
+            seasonCropDisplay({ crop_label: null, crop_confirmed: false }),
+            { label: null, pending: true },
+        );
     });
 });
