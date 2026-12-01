@@ -7,6 +7,7 @@ import {
     observationDateFromRisk,
     readRiskDeepLink,
     riskMapFocusFromEvent,
+    eventIsAlertEligible,
     type RiskEventView,
 } from "./land-risk.ts";
 
@@ -63,5 +64,51 @@ describe("risk presentation helpers", () => {
         const focus = riskMapFocusFromEvent(event);
         assert.equal(focus?.date, "2023-05-22");
         assert.equal(focus?.compareDate, "2023-04-07");
+    });
+});
+
+describe("phase 2 focus and eligibility", () => {
+    it("treats a fingerprint layer as a tool overlay, not an expanding patch", () => {
+        const event: RiskEventView = {
+            risk_id: "fp",
+            season_id: "s",
+            risk_type: "stable_low_zone",
+            lifecycle: "open",
+            alert_eligible: false,
+            evidence: {
+                fingerprint: {
+                    layer_available: true,
+                    geojson: { type: "Polygon", coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] },
+                    expanding: false,
+                },
+                alert_eligible: false,
+            },
+        };
+        const focus = riskMapFocusFromEvent(event);
+        assert.equal(focus?.kind, "stable_low");
+        assert.equal(eventIsAlertEligible(event), false);
+    });
+
+    it("uses the same rain event for ponding focus", () => {
+        const event: RiskEventView = {
+            risk_id: "rain",
+            season_id: "s",
+            risk_type: "post_rain_ponding",
+            lifecycle: "monitoring",
+            evidence: {
+                ponding: {
+                    optical_date: "2023-08-04",
+                    rain_end: "2023-07-31",
+                    inundation_geojson: { type: "Point", coordinates: [0, 0] },
+                },
+                recovery: { started: true, awaiting: true },
+                alert_eligible: true,
+            },
+        };
+        const focus = riskMapFocusFromEvent(event);
+        assert.equal(focus?.kind, "ponding");
+        assert.equal(focus?.date, "2023-08-04");
+        assert.equal(observationDateFromRisk(event), "2023-08-04");
+        assert.equal(eventIsAlertEligible(event), true);
     });
 });

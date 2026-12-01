@@ -2,7 +2,7 @@ import { resolveGatewayUrl } from "@/lib/api-origin";
 import { autumnEmergencePath, normalizeEmergenceMap, normalizeEmergenceSummary } from "@/lib/emergence";
 import { buildLandWeatherPath } from "@/lib/land-weather";
 import { getAlertSession } from "@/lib/alert-session";
-import type { RiskSummary, RiskEventView } from "@/lib/land-risk";
+import type { RiskAlertList, RiskSummary, RiskEventView } from "@/lib/land-risk";
 import { mutate as mutateCache } from "swr";
 import { AUTH_KEYS, getItem } from "@/lib/auth/storage";
 import { readJointLoginData } from "@/lib/auth/session";
@@ -1309,6 +1309,12 @@ export const landRiskApi = {
             total: number;
             recurrence: { recorded: number; comparable_sample_n: number; note: string };
         }>(`/lands/${encodeURIComponent(landId)}/risk-history?${params}`);
+    },
+    alerts: (landId: string, seasonId?: string) => {
+        const params = new URLSearchParams();
+        if (seasonId) params.set("season_id", seasonId);
+        const suffix = params.toString() ? `?${params}` : "";
+        return landRiskFetch<RiskAlertList>(`/lands/${encodeURIComponent(landId)}/risk-alerts${suffix}`);
     },
 };
 

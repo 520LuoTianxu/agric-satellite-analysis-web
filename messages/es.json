@@ -494,7 +494,16 @@
     "reopen": "Reabrir",
     "alertClosed": "Alerta cerrada",
     "alertReopened": "Alerta reabierta",
-    "failedUpdate": "Error al actualizar alerta"
+    "failedUpdate": "Error al actualizar alerta",
+    "cropSource": "Cultivo actual",
+    "phenology": "Etapa de crecimiento",
+    "pendingCrop": "Cultivo por confirmar",
+    "notFieldVerified": "No es una variedad verificada en campo",
+    "mappingPending": "El mapeo de etapas aún está pendiente de revisión agronómica",
+    "noPublishedAlerts": "No hay alertas publicadas para el cultivo y la etapa actuales",
+    "noPublishedAlertsDesc": "El punto de reverdecimiento, la zona baja estable y la calidad de imagen no se listan como alertas. La falta de datos no se muestra como ‘sin riesgo’.",
+    "openInGrowth": "Ver en la pestaña de crecimiento",
+    "publishedAlerts": "Alertas publicadas"
   },
   "alertWeather": {
     "weatherContext": "Contexto meteorológico",
@@ -2458,6 +2467,12 @@
     "unqualified": "Por debajo del umbral",
     "decloud": "Reconstrucción sin nubes",
     "historyEmpty": "No hay otros registros publicados en esta temporada",
-    "recurrence": "Registrados {recorded} / muestras comparables {sample}"
+    "recurrence": "Registrados {recorded} / muestras comparables {sample}",
+    "greenupTitle": "Punto medio de reverdecimiento por teledetección",
+    "stableLow": "Zona baja estable",
+    "hideStableLow": "Ocultar zona baja estable",
+    "recoveryNote": "La recuperación se adjunta al mismo evento de lluvia, no en una tarjeta aparte.",
+    "readOnly": "Solo lectura en la vista integrada",
+    "cropJudged": "Interpretado como {crop} (no es una variedad verificada en campo)"
   }
 }

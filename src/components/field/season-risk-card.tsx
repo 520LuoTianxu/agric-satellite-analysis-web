@@ -11,6 +11,7 @@ import { landRiskApi } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import {
     type RiskMapFocus,
+    type RiskStableLowLayer,
     type RiskSummary,
     riskMapFocusFromEvent,
 } from "@/lib/land-risk";
@@ -22,6 +23,9 @@ interface SeasonRiskCardProps {
     onSeasonChange?: (seasonId: string | null) => void;
     onFocusDate?: (date: string | null) => void;
     onViewAnomaly?: (focus: RiskMapFocus) => void;
+    readOnly?: boolean;
+    stableLowOn?: boolean;
+    onToggleStableLow?: (layer: RiskStableLowLayer | null, on: boolean) => void;
 }
 
 function statusVariant(status: string | undefined): "destructive" | "secondary" | "outline" | "default" {
@@ -33,6 +37,7 @@ function statusVariant(status: string | undefined): "destructive" | "secondary" 
 
 export default function SeasonRiskCard({
     landId, seasonId, riskId, onSeasonChange, onFocusDate, onViewAnomaly,
+    readOnly = false, stableLowOn = false, onToggleStableLow,
 }: SeasonRiskCardProps) {
     const t = useTranslations("seasonRisk");
     const [data, setData] = useState<RiskSummary | null>(null);
@@ -89,9 +94,12 @@ export default function SeasonRiskCard({
             });
             return;
         }
-        if (kind === "view_anomaly") {
+        if (kind === "view_anomaly" || kind === "view_ponding" || kind === "view_greenup" || kind === "view_moisture" || kind === "compare_wind") {
             onFocusDate?.(focus.date || null);
             onViewAnomaly?.(focus);
+        }
+        if (kind === "toggle_stable_low") {
+            return;
         }
     };
 
@@ -169,7 +177,7 @@ export default function SeasonRiskCard({
                     {headline.observed_label && (
                         <span className="text-xs text-muted-foreground">{headline.observed_label}</span>
                     )}
-                    {headline.action_kind !== "none" && headline.action_label && (
+                    {!readOnly && headline.action_kind !== "none" && headline.action_label && (
                         <Button
                             type="button"
                             size="sm"
@@ -180,7 +188,7 @@ export default function SeasonRiskCard({
                         </Button>
                     )}
                 </div>
-                {headline.action_kind === "compare_patches" && (
+                {!readOnly && headline.action_kind === "compare_patches" && (
                     <div className="flex flex-wrap items-center gap-1">
                         {(["later", "earlier"] as const).map((key) => (
                             <button
@@ -212,6 +220,29 @@ export default function SeasonRiskCard({
                             </p>
                         ))}
                     </div>
+                )}
+                {(headline.greenup_supplement || data.supplements?.greenup) && (
+                    <div className="rounded-md border bg-muted/30 px-3 py-2 text-xs leading-relaxed">
+                        <p className="font-medium text-foreground">{t("greenupTitle")}</p>
+                        <p>{(headline.greenup_supplement || data.supplements?.greenup)?.summary}</p>
+                    </div>
+                )}
+                {data.layers?.stable_low_zone && !readOnly && (
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant={stableLowOn ? "default" : "outline"}
+                        className="h-7 text-xs"
+                        onClick={() => onToggleStableLow?.(data.layers?.stable_low_zone || null, !stableLowOn)}
+                    >
+                        {stableLowOn ? t("hideStableLow") : t("stableLow")}
+                    </Button>
+                )}
+                {data.events?.some((item) => item.risk_type === "post_rain_ponding" && item.evidence?.recovery) && (
+                    <p className="text-xs text-muted-foreground">{t("recoveryNote")}</p>
+                )}
+                {readOnly && (
+                    <p className="text-xs text-muted-foreground">{t("readOnly")}</p>
                 )}
                 <details className="text-xs text-muted-foreground" open={historyOpen} onToggle={(event) => setHistoryOpen((event.target as HTMLDetailsElement).open)}>
                     <summary className="w-fit cursor-pointer font-medium text-foreground">{t("history")}</summary>

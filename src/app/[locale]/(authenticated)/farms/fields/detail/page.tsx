@@ -1163,6 +1163,9 @@ function FieldDetailPageContent() {
             mapInstance,
             riskPatch.geometry || null,
             riskPatch.compareGeometry || null,
+            (riskPatch.kind === "stable_low" || riskPatch.kind === "ponding" || riskPatch.kind === "wind")
+                ? riskPatch.kind
+                : "anomaly",
         );
         if (mapInstance.isStyleLoaded()) apply();
         else mapInstance.once("load", apply);
@@ -2354,11 +2357,34 @@ function FieldDetailPageContent() {
                                                 setRiskPatch(focus);
                                                 if (activeTab !== "ndvi") setActiveTab("ndvi");
                                             }}
+                                            riskReadOnly={fromXianghe}
+                                            stableLowOn={riskPatch?.kind === "stable_low"}
+                                            onToggleStableLow={(layer, on) => {
+                                                if (!on || !layer?.geojson) {
+                                                    setRiskPatch(null);
+                                                    return;
+                                                }
+                                                setRiskPatch({
+                                                    kind: "stable_low",
+                                                    geometry: layer.geojson,
+                                                    label: layer.title,
+                                                });
+                                                if (activeTab !== "ndvi") setActiveTab("ndvi");
+                                            }}
                                         />
                                     </TabsContent>
 
                                     {!fromXianghe && <TabsContent value="alerts" className="mt-0 p-3">
-                                        <AlertsTab landId={landId} onOpenCountChange={setOpenAlertCount} />
+                                        <AlertsTab
+                                            landId={landId}
+                                            seasonId={riskSeasonId}
+                                            onOpenCountChange={setOpenAlertCount}
+                                            onOpenRisk={(nextSeasonId, nextRiskId) => {
+                                                setRiskSeasonId(nextSeasonId);
+                                                setRiskId(nextRiskId);
+                                                setActiveTab("ndvi");
+                                            }}
+                                        />
                                     </TabsContent>}
 
                                     <TabsContent value="scouting" className="mt-0">

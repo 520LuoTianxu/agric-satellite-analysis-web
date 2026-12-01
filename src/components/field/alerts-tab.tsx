@@ -3,146 +3,144 @@
 import { FieldTabSkeleton } from "@/components/field/field-tab-skeleton";
 
 import React, { useState, useCallback, useEffect } from "react";
-import { alertsApi, type Alert } from "@/lib/api";
-import { toast } from "sonner";
-import {
-    CheckCircle2,
-    Eye,
-    EyeOff,
-} from "lucide-react";
+import { landRiskApi } from "@/lib/api";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { useTranslations } from "next-intl";
-import { AlertRow } from "@/components/alert-row";
-import { formatAlertCount } from "@/lib/alert-session";
-
-/* ── Props ────────────────────────────────────────────────────── */
+import { CheckCircle2 } from "lucide-react";
+import {
+    cropContextLabel,
+    type RiskAlertList,
+    type RiskEventView,
+} from "@/lib/land-risk";
 
 interface AlertsTabProps {
     landId: string;
-    /** Called with the count of open alerts (for badge). */
+    seasonId?: string | null;
     onOpenCountChange?: (count: number) => void;
+    onOpenRisk?: (seasonId: string, riskId: string) => void;
 }
 
-export default function AlertsTab({ landId, onOpenCountChange }: AlertsTabProps) {
+function statusVariant(status: string | undefined): "destructive" | "secondary" | "outline" {
+    if (status === "observed_anomaly") return "destructive";
+    if (status === "insufficient_data" || status === "waiting_input") return "secondary";
+    return "outline";
+}
+
+export default function AlertsTab({
+    landId, seasonId, onOpenCountChange, onOpenRisk,
+}: AlertsTabProps) {
     const t = useTranslations("alertsTab");
     const tRead = useTranslations("alertReading");
+    const tRisk = useTranslations("seasonRisk");
     const [loadFailed, setLoadFailed] = useState(false);
-    const [alerts, setAlerts] = useState<Alert[]>([]);
+    const [data, setData] = useState<RiskAlertList | null>(null);
     const [loading, setLoading] = useState(true);
-    const [showClosed, setShowClosed] = useState(false);
-    const [togglingId, setTogglingId] = useState<string | null>(null);
 
     const loadAlerts = useCallback(async () => {
         setLoading(true);
         setLoadFailed(false);
         try {
-            const res = await alertsApi.listForLand(landId, 200);
-            setAlerts(res.items ?? []);
+            const res = await landRiskApi.alerts(landId, seasonId || undefined);
+            setData(res);
         } catch {
             setLoadFailed(true);
+            setData(null);
         } finally {
             setLoading(false);
         }
-    }, [landId]);
+    }, [landId, seasonId]);
 
     useEffect(() => {
-        loadAlerts();
+        void loadAlerts();
     }, [loadAlerts]);
 
-    // Report open count to parent for badge
     useEffect(() => {
         if (loading || loadFailed) return;
-        const openCount = alerts.filter((a) => a.status === "open").length;
-        onOpenCountChange?.(openCount);
-    }, [alerts, loading, loadFailed, onOpenCountChange]);
-
-    const toggleStatus = async (alert: Alert) => {
-        const newStatus = alert.status === "open" ? "closed" : "open";
-        setTogglingId(alert.id);
-        try {
-            const updated = await alertsApi.update(alert.id, { status: newStatus });
-            setAlerts((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
-            toast.success(
-                newStatus === "closed" ? t("alertClosed") : t("alertReopened"),
-            );
-        } catch (err: any) {
-            toast.error(err.detail || t("failedUpdate"));
-        } finally {
-            setTogglingId(null);
-        }
-    };
+        onOpenCountChange?.(data?.items?.length ?? 0);
+    }, [data, loading, loadFailed, onOpenCountChange]);
 
     if (loading) return <FieldTabSkeleton variant="alerts" />;
 
     if (loadFailed) {
-        return <div role="alert" className="flex items-center justify-between gap-3 py-3 text-sm">
-            {tRead("loadFailed")}
-            <Button size="sm" variant="outline" onClick={loadAlerts}>{tRead("retry")}</Button>
-        </div>;
-    }
-
-    const openAlerts = alerts.filter((a) => a.status === "open");
-    const closedAlerts = alerts.filter((a) => a.status === "closed");
-    // 待处理项先按严重程度、再按观测日期排列，历史记录单独排在末尾。
-    const severityRank: Record<string, number> = { high: 3, medium: 2, low: 1 };
-    openAlerts.sort((a, b) => (severityRank[b.severity] ?? 0) - (severityRank[a.severity] ?? 0) || b.date.localeCompare(a.date));
-    const visibleAlerts = showClosed ? [...openAlerts, ...closedAlerts.sort((a, b) => b.date.localeCompare(a.date))] : openAlerts;
-
-    if (alerts.length === 0) {
         return (
-            <div className="flex flex-col items-center justify-center text-center py-5">
-                <CheckCircle2 className="h-8 w-8 text-primary/40 mb-2" />
-                <p className="text-sm font-medium">{t("noAlerts")}</p>
-                <p className="text-xs text-muted-foreground mt-1 max-md:hidden">
-                    {t("noAlertsDesc")}
-                </p>
+            <div role="alert" className="flex items-center justify-between gap-3 py-3 text-sm">
+                {tRead("loadFailed")}
+                <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => void loadAlerts()}>
+                    {tRead("retry")}
+                </Button>
             </div>
         );
     }
 
+    const crop = data?.crop_context;
+    const phenology = data?.phenology;
+    const items: RiskEventView[] = data?.items ?? [];
+
     return (
         <div className="space-y-3">
-            {/* Summary + filter */}
-            <div className="flex items-center justify-between">
-                <p className="text-xs text-muted-foreground">
-                    <span className="font-medium text-foreground max-md:text-2xl max-md:font-semibold max-md:tabular-nums">{formatAlertCount(openAlerts.length)}</span>{" "}
-                    {t("open")}
-                    {closedAlerts.length > 0 && (
-                        <span className="ml-1">
-                            · {formatAlertCount(closedAlerts.length)} {t("closed")}
-                        </span>
+            <div className="rounded-md border bg-muted/30 px-3 py-2 text-xs leading-relaxed space-y-1">
+                <p>
+                    <span className="text-muted-foreground">{t("cropSource")}：</span>
+                    <span className="font-medium text-foreground">
+                        {cropContextLabel(crop)}
+                    </span>
+                    {crop?.pending ? null : crop?.note ? (
+                        <span className="ml-1 text-muted-foreground">· {crop.note}</span>
+                    ) : crop && !crop.crop_confirmed ? (
+                        <span className="ml-1 text-muted-foreground">· {t("notFieldVerified")}</span>
+                    ) : null}
+                </p>
+                <p>
+                    <span className="text-muted-foreground">{t("phenology")}：</span>
+                    <span className="font-medium text-foreground">
+                        {crop?.pending || !phenology?.available
+                            ? t("pendingCrop")
+                            : phenology?.stage_name || t("pendingCrop")}
+                    </span>
+                    {phenology?.review_status === "PENDING_AGRONOMY_REVIEW" && phenology.available && (
+                        <span className="ml-1 text-muted-foreground">· {t("mappingPending")}</span>
                     )}
                 </p>
-                {closedAlerts.length > 0 && (
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setShowClosed(!showClosed)}
-                        className="px-2 text-xs"
-                    >
-                        {showClosed ? (
-                            <><EyeOff className="h-3 w-3 mr-1" />{t("hideClosed")}</>
-                        ) : (
-                            <><Eye className="h-3 w-3 mr-1" />{t("showClosed")}</>
-                        )}
-                    </Button>
-                )}
             </div>
 
-            {/* Alert list */}
-            <div className="space-y-2">
-                {visibleAlerts.map((alert) => (
-                    <AlertRow
-                        key={alert.id}
-                        alert={alert}
-                        compact
-                        showActions
-                        onToggleStatus={toggleStatus}
-                        togglingId={togglingId}
-                        actionLabels={{ close: t("close"), reopen: t("reopen") }}
-                    />
-                ))}
-            </div>
+            {items.length === 0 ? (
+                <div className="flex flex-col items-center justify-center text-center py-5">
+                    <CheckCircle2 className="h-8 w-8 text-primary/40 mb-2" />
+                    <p className="text-sm font-medium">{t("noPublishedAlerts")}</p>
+                    <p className="text-xs text-muted-foreground mt-1">
+                        {t("noPublishedAlertsDesc")}
+                    </p>
+                </div>
+            ) : (
+                <div className="space-y-2">
+                    <p className="text-xs text-muted-foreground">
+                        <span className="font-medium text-foreground">{items.length}</span>{" "}
+                        {t("publishedAlerts")}
+                    </p>
+                    {items.map((item) => (
+                        <button
+                            key={item.risk_id}
+                            type="button"
+                            className="block w-full rounded-md border bg-background px-3 py-2 text-left"
+                            onClick={() => onOpenRisk?.(item.season_id, item.risk_id)}
+                        >
+                            <div className="flex flex-wrap items-center gap-2">
+                                <Badge variant={statusVariant(item.card_status)} className="text-[10px]">
+                                    {item.card_status_label || (item.card_status ? tRisk(`status_${item.card_status}`) : "")}
+                                </Badge>
+                                {item.observed_at && (
+                                    <span className="text-xs text-muted-foreground">
+                                        {item.observed_at.slice(0, 10)}
+                                    </span>
+                                )}
+                            </div>
+                            <p className="mt-1 text-sm leading-relaxed">{item.summary}</p>
+                            <p className="mt-1 text-xs text-primary">{t("openInGrowth")}</p>
+                        </button>
+                    ))}
+                </div>
+            )}
         </div>
     );
 }

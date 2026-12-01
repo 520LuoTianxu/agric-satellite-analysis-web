@@ -28,7 +28,7 @@ import { cn } from "@/lib/utils";
 import { useTranslations } from "next-intl";
 import EmergenceStatusBar from "@/components/field/emergence-status-bar";
 import SeasonRiskCard from "@/components/field/season-risk-card";
-import type { RiskMapFocus } from "@/lib/land-risk";
+import type { RiskMapFocus, RiskStableLowLayer } from "@/lib/land-risk";
 import { parseAgriLandId, type EmergenceMapView, type EmergenceSummary } from "@/lib/emergence";
 
 const NdviChart = dynamic(() => import("@/components/charts/ndvi-chart"), {
@@ -77,6 +77,9 @@ interface NdviTabProps {
     onRiskSeasonChange?: (seasonId: string | null) => void;
     onRiskFocusDate?: (date: string | null) => void;
     onViewRiskAnomaly?: (focus: RiskMapFocus) => void;
+    riskReadOnly?: boolean;
+    stableLowOn?: boolean;
+    onToggleStableLow?: (layer: RiskStableLowLayer | null, on: boolean) => void;
 }
 
 export default function NdviTab({ landId, cropType, areaHa = null, landAreaMu = null, onShowLayer, onActiveIndexChange, activeIndexOverride, onDataLoaded, onAgriHeatmapChange, agriHeatMode, onAgriHeatModeChange, agriHeatmapEnabled = true, emergenceView = "class", onEmergenceViewChange, riskSeasonId, riskId, onRiskSeasonChange, onRiskFocusDate, onViewRiskAnomaly }: NdviTabProps) {

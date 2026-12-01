@@ -44,26 +44,37 @@ export function clearRiskPatchOverlay(map: MapLibreMap): void {
     if (map.getSource(SOURCE_B)) map.removeSource(SOURCE_B);
 }
 
+export type RiskOverlayKind = "anomaly" | "stable_low" | "ponding" | "wind";
+
+const OVERLAY_PAINT: Record<RiskOverlayKind, { fill: string; line: string }> = {
+    anomaly: { fill: "#dc2626", line: "#b91c1c" },
+    stable_low: { fill: "#57534e", line: "#44403c" },
+    ponding: { fill: "#2563eb", line: "#1d4ed8" },
+    wind: { fill: "#a16207", line: "#854d0e" },
+};
+
 export function applyRiskPatchOverlay(
     map: MapLibreMap,
     current?: GeoJSON.Geometry | null,
     compare?: GeoJSON.Geometry | null,
+    kind: RiskOverlayKind = "anomaly",
 ): void {
     if (!map.isStyleLoaded()) return;
     clearRiskPatchOverlay(map);
     if (!current && !compare) return;
+    const paint = OVERLAY_PAINT[kind] || OVERLAY_PAINT.anomaly;
     map.addSource(SOURCE_A, { type: "geojson", data: collection(current) });
     map.addLayer({
         id: "season-risk-patch-fill",
         type: "fill",
         source: SOURCE_A,
-        paint: { "fill-color": "#dc2626", "fill-opacity": 0.28 },
+        paint: { "fill-color": paint.fill, "fill-opacity": 0.28 },
     });
     map.addLayer({
         id: "season-risk-patch-line",
         type: "line",
         source: SOURCE_A,
-        paint: { "line-color": "#b91c1c", "line-width": 2 },
+        paint: { "line-color": paint.line, "line-width": 2 },
     });
     if (compare) {
         map.addSource(SOURCE_B, { type: "geojson", data: collection(compare) });
