@@ -49,7 +49,7 @@ export default function SeasonRiskCard({
         key: string;
         data?: RiskSummary;
         event?: RiskEventView;
-        error?: "missing" | "failed";
+        error?: "disabled" | "missing" | "failed";
     } | null>(null);
     const [history, setHistory] = useState<{ land: string; items: RiskEventView[]; failed: boolean } | null>(null);
     const requestKey = JSON.stringify([landId, seasonId, riskId, retry]);
@@ -76,9 +76,15 @@ export default function SeasonRiskCard({
                 }
                 if (!signal.aborted) setResponse({ key: requestKey, data, event });
             } catch (error) {
-                if (!signal.aborted) setResponse({
+                if (signal.aborted) return;
+                // 迁移前风险服务按开关停用，只隐藏风险卡，保留同页长势分析。
+                const disabled = error instanceof ApiError
+                    && error.status === 503
+                    && error.detail === "LAND_RISK_READ_DISABLED";
+                const missing = riskId && !event && error instanceof ApiError && error.status === 404;
+                setResponse({
                     key: requestKey,
-                    error: riskId && !event && error instanceof ApiError && error.status === 404 ? "missing" : "failed",
+                    error: disabled ? "disabled" : missing ? "missing" : "failed",
                 });
             }
         }
@@ -138,6 +144,8 @@ export default function SeasonRiskCard({
             </Card>
         );
     }
+
+    if (error === "disabled") return null;
 
     if (error) {
         return (
