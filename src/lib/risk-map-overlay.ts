@@ -1,0 +1,82 @@
+import type { Map as MapLibreMap } from "maplibre-gl";
+import { wgs84GeometryToGcj02 } from "@/lib/coordinate-transform";
+
+const SOURCE_A = "season-risk-patch";
+const SOURCE_B = "season-risk-patch-compare";
+const LAYERS = [
+    "season-risk-patch-fill",
+    "season-risk-patch-line",
+    "season-risk-patch-compare-line",
+] as const;
+
+function collection(geometry: GeoJSON.Geometry | null | undefined): GeoJSON.FeatureCollection {
+    if (!geometry) return { type: "FeatureCollection", features: [] };
+    return {
+        type: "FeatureCollection",
+        features: [{ type: "Feature", properties: {}, geometry }],
+    };
+}
+
+function boundsOf(geometry: GeoJSON.Geometry): [number, number, number, number] | null {
+    const coords: number[][] = [];
+    const walk = (value: any) => {
+        if (!Array.isArray(value)) return;
+        if (typeof value[0] === "number" && typeof value[1] === "number") {
+            coords.push(value as number[]);
+            return;
+        }
+        value.forEach(walk);
+    };
+    walk((geometry as any).coordinates);
+    if (!coords.length) return null;
+    const lons = coords.map((c) => c[0]);
+    const lats = coords.map((c) => c[1]);
+    return [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)];
+}
+
+export function clearRiskPatchOverlay(map: MapLibreMap): void {
+    for (const id of LAYERS) {
+        if (map.getLayer(id)) map.removeLayer(id);
+    }
+    if (map.getSource(SOURCE_A)) map.removeSource(SOURCE_A);
+    if (map.getSource(SOURCE_B)) map.removeSource(SOURCE_B);
+}
+
+export function applyRiskPatchOverlay(
+    map: MapLibreMap,
+    current?: GeoJSON.Geometry | null,
+    compare?: GeoJSON.Geometry | null,
+    useGcj02 = false,
+): void {
+    if (!map.isStyleLoaded()) return;
+    clearRiskPatchOverlay(map);
+    if (!current && !compare) return;
+    const primary = useGcj02 && current ? wgs84GeometryToGcj02(current) ?? current : current;
+    const reference = useGcj02 && compare ? wgs84GeometryToGcj02(compare) ?? compare : compare;
+    map.addSource(SOURCE_A, { type: "geojson", data: collection(primary) });
+    map.addLayer({
+        id: "season-risk-patch-fill",
+        type: "fill",
+        source: SOURCE_A,
+        paint: { "fill-color": "#dc2626", "fill-opacity": 0.28 },
+    });
+    map.addLayer({
+        id: "season-risk-patch-line",
+        type: "line",
+        source: SOURCE_A,
+        paint: { "line-color": "#b91c1c", "line-width": 2 },
+    });
+    if (reference) {
+        map.addSource(SOURCE_B, { type: "geojson", data: collection(reference) });
+        map.addLayer({
+            id: "season-risk-patch-compare-line",
+            type: "line",
+            source: SOURCE_B,
+            paint: { "line-color": "#1d4ed8", "line-width": 2, "line-dasharray": [2, 2] },
+        });
+    }
+    const box = primary ? boundsOf(primary) : reference ? boundsOf(reference) : null;
+    if (box) {
+        map.fitBounds([[box[0], box[1]], [box[2], box[3]]], { padding: 48, maxZoom: 16, duration: 600 });
+    }
+}

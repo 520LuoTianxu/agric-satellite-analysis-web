@@ -2,6 +2,7 @@ import { resolveGatewayUrl } from "@/lib/api-origin";
 import { autumnEmergencePath, normalizeEmergenceMap, normalizeEmergenceSummary } from "@/lib/emergence";
 import { buildLandWeatherPath } from "@/lib/land-weather";
 import { getAlertSession } from "@/lib/alert-session";
+import type { RiskSummary, RiskEventView } from "@/lib/land-risk";
 import { mutate as mutateCache } from "swr";
 import { AUTH_KEYS, getItem } from "@/lib/auth/storage";
 import { readJointLoginData } from "@/lib/auth/session";
@@ -470,6 +471,8 @@ export interface Alert {
     land_name: string | null;
     farm_id: string | null;
     farm_name: string | null;
+    season_id?: string | null;
+    risk_id?: string | null;
 }
 
 // ── Scouting Types ───────────────────────────────────────────────
@@ -1282,6 +1285,40 @@ export const alertsApi = {
 };
 
 // ── Scouting ─────────────────────────────────────────────────────
+
+
+export const landRiskApi = {
+    summary: (landId: string, seasonId?: string, signal?: AbortSignal) => {
+        const params = new URLSearchParams();
+        if (seasonId) params.set("season_id", seasonId);
+        const suffix = params.toString() ? `?${params}` : "";
+        return landRiskFetch<RiskSummary>(`/lands/${encodeURIComponent(landId)}/risk-summary${suffix}`, { signal });
+    },
+    get: (landId: string, riskId: string, signal?: AbortSignal) =>
+        landRiskFetch<RiskEventView>(
+            `/lands/${encodeURIComponent(landId)}/risks/${encodeURIComponent(riskId)}`,
+            { signal },
+        ),
+    history: (landId: string, opts: { seasonId?: string; limit?: number; offset?: number; signal?: AbortSignal } = {}) => {
+        const params = new URLSearchParams();
+        if (opts.seasonId) params.set("season_id", opts.seasonId);
+        params.set("limit", String(opts.limit ?? 50));
+        params.set("offset", String(opts.offset ?? 0));
+        return landRiskFetch<{
+            land_id: string;
+            items: RiskEventView[];
+            total: number;
+            recurrence: { recorded: number; comparable_sample_n: number; note: string };
+        }>(`/lands/${encodeURIComponent(landId)}/risk-history?${params}`, { signal: opts.signal });
+    },
+};
+
+async function landRiskFetch<T>(path: string, opts: RequestInit = {}): Promise<T> {
+    const session = getAlertSession();
+    if (session) return alertFetch<T>(path, opts);
+    return apiFetch<T>(path, opts);
+}
+
 
 export const scoutingApi = {
     list: (landId: string, limit = 50, offset = 0) =>
