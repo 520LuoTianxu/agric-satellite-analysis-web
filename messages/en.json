@@ -494,7 +494,17 @@
     "reopen": "Reopen",
     "alertClosed": "Alert closed",
     "alertReopened": "Alert reopened",
-    "failedUpdate": "Failed to update alert"
+    "failedUpdate": "Failed to update alert",
+    "cropSource": "Current crop",
+    "phenology": "Growth stage",
+    "stageUnavailable": "Growth stage unavailable",
+    "pendingCrop": "Crop unconfirmed",
+    "notFieldVerified": "Not a field-verified variety",
+    "mappingPending": "Stage mapping is still pending agronomy review",
+    "noPublishedAlerts": "No published alerts for the current crop and stage",
+    "noPublishedAlertsDesc": "Green-up midpoints, stable low zones, and image-quality evidence are not listed as alerts. Missing data is not shown as no risk.",
+    "openInGrowth": "View on the growth tab",
+    "publishedAlerts": "Published alerts"
   },
   "alertWeather": {
     "weatherContext": "Weather context",
@@ -2463,6 +2473,12 @@
     "unqualified": "Below threshold",
     "decloud": "Cloud-free reconstruction",
     "historyEmpty": "No published risk history yet",
-    "recurrence": "Recorded {recorded} / comparable samples {sample}"
+    "recurrence": "Recorded {recorded} / comparable samples {sample}",
+    "greenupTitle": "Remote-sensing green-up midpoint",
+    "stableLow": "Stable low zone",
+    "hideStableLow": "Hide stable low zone",
+    "recoveryNote": "Recovery stays on the same storm event, not a separate conclusion card.",
+    "readOnly": "Read-only in the embedded view",
+    "cropJudged": "Judged as {crop} (not a field-verified variety)"
   }
 }

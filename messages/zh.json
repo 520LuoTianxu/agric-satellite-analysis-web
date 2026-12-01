@@ -494,7 +494,17 @@
     "reopen": "重新打开",
     "alertClosed": "预警已关闭",
     "alertReopened": "预警已重新打开",
-    "failedUpdate": "更新预警失败"
+    "failedUpdate": "更新预警失败",
+    "cropSource": "当前作物",
+    "phenology": "生育期",
+    "stageUnavailable": "暂无可用生育期",
+    "pendingCrop": "作物待确认",
+    "notFieldVerified": "不是田间核实品种",
+    "mappingPending": "阶段映射尚未农学定稿",
+    "noPublishedAlerts": "当前没有与本季作物和生育期相关的已发布预警",
+    "noPublishedAlertsDesc": "增绿中点、稳定低位区和影像证据不会出现在预警列表里。缺测不会写成无风险。",
+    "openInGrowth": "在长势页查看",
+    "publishedAlerts": "已发布预警"
   },
   "alertWeather": {
     "weatherContext": "气象背景",
@@ -2463,6 +2473,12 @@
     "unqualified": "未过门槛",
     "decloud": "去云重建",
     "historyEmpty": "还没有已发布的历史风险",
-    "recurrence": "有记录 {recorded} / 可比较样本 {sample}"
+    "recurrence": "有记录 {recorded} / 可比较样本 {sample}",
+    "greenupTitle": "遥感增绿中点",
+    "stableLow": "稳定低位区",
+    "hideStableLow": "隐藏稳定低位区",
+    "recoveryNote": "退水恢复附在同一暴雨事件上，不另开结论卡。",
+    "readOnly": "嵌入浏览为只读",
+    "cropJudged": "判断为{crop}（不是田间核实品种）"
   }
 }

@@ -17,13 +17,68 @@ export interface RiskSeason {
     confidence: string | null;
 }
 
+
+export type RiskActionKind =
+    | "none"
+    | "view_anomaly"
+    | "view_season_bounds"
+    | "compare_patches"
+    | "view_greenup"
+    | "view_ponding"
+    | "compare_wind"
+    | "toggle_stable_low"
+    | "view_moisture";
+
+export interface RiskCropContext {
+    status?: string;
+    source: string;
+    crop_label: string | null;
+    crop_family?: string | null;
+    crop_confirmed: boolean;
+    display_label: string;
+    note: string | null;
+    pending: boolean;
+}
+
+export interface RiskPhenology {
+    stage_name: string | null;
+    stage_group: string | null;
+    mapping_version: string | null;
+    review_status: string | null;
+    available: boolean;
+    note?: string | null;
+}
+
+export interface RiskSupplement {
+    risk_id?: string;
+    summary: string;
+    card_status?: RiskCardStatus;
+    action_kind?: RiskActionKind;
+    action_label?: string | null;
+    greenup?: Record<string, any> | null;
+}
+
+export interface RiskStableLowLayer {
+    layer_id: "stable_low_zone";
+    title: string;
+    risk_id?: string;
+    core_area_ha?: number | null;
+    core_fraction?: number | null;
+    comparable_seasons?: number | null;
+    geojson?: GeoJSON.Geometry | null;
+    expanding: boolean;
+    cause_stated: boolean;
+    summary?: string | null;
+}
+
 export interface RiskHeadline {
     card_status: RiskCardStatus;
     card_status_label: string;
     summary: string;
     observed_label: string | null;
-    action_kind: "none" | "view_anomaly" | "view_season_bounds" | "compare_patches";
+    action_kind: RiskActionKind;
     action_label: string | null;
+    greenup_supplement?: RiskSupplement | null;
 }
 
 export interface RiskEventView {
@@ -44,6 +99,7 @@ export interface RiskEventView {
     published_at?: string | null;
     as_of?: string;
     evidence?: Record<string, any> | null;
+    alert_eligible?: boolean;
 }
 
 export interface RiskEvidenceScene {
@@ -74,9 +130,27 @@ export interface RiskSummary {
         crop_confirmed?: boolean;
         attribution_source?: string | null;
     };
+    crop_context?: RiskCropContext | null;
+    phenology?: RiskPhenology | null;
+    layers?: { stable_low_zone?: RiskStableLowLayer | null };
+    supplements?: { greenup?: RiskSupplement | null };
 }
 
+export interface RiskAlertList {
+    land_id: string;
+    season_id?: string | null;
+    season?: RiskSeason | null;
+    crop_context?: RiskCropContext | null;
+    phenology?: RiskPhenology | null;
+    items: RiskEventView[];
+    total: number;
+}
+
+export type RiskChartSeries = "ndvi" | "ndmi" | "mndwi" | "vv";
+
 export interface RiskMapFocus {
+    series?: RiskChartSeries;
+    kind?: "anomaly" | "stable_low" | "ponding" | "wind" | "greenup" | "moisture";
     date?: string | null;
     compareDate?: string | null;
     geometry?: GeoJSON.Geometry | null;
@@ -120,6 +194,14 @@ export function fieldRiskHref(opts: {
 export function observationDateFromRisk(event: RiskEventView | null | undefined): string | null {
     const replay = event?.evidence?.patch_replay;
     const lag = event?.evidence?.growth_lag;
+    if (event?.risk_type === "post_wind_lodging" || event?.risk_type === "post_rain_ponding"
+        || event?.risk_type === "greenup_offset" || event?.risk_type === "emergence_gap"
+        || event?.risk_type === "canopy_moisture") {
+        const evidence = event.evidence;
+        const date = evidence?.ponding?.date || evidence?.lodging?.date || evidence?.moisture?.date
+            || evidence?.emergence?.date || evidence?.greenup?.midpoint_date;
+        return date || riskMapFocusFromEvent(event)?.date || null;
+    }
     if (replay?.later_date && event?.action_kind === "compare_patches") return replay.later_date;
     if (lag?.status_observation_date) return lag.status_observation_date;
     const observed = event?.observed_at;
@@ -137,23 +219,87 @@ export function riskMapFocusFromEvent(
     period: "later" | "earlier" = "later",
 ): RiskMapFocus | null {
     if (!event) return null;
-    const lag = event.evidence?.growth_lag;
-    const replay = event.evidence?.patch_replay;
+    const ev = event.evidence || {};
+    if (event.risk_type === "stable_low_zone" || ev.fingerprint?.layer_available) {
+        const fp = ev.fingerprint || {};
+        if (!fp.geojson) return null;
+        return {
+            kind: "stable_low",
+            geometry: fp.geojson,
+            label: "稳定低位区",
+        };
+    }
+    if (event.risk_type === "post_rain_ponding" || (event.action_kind === "view_ponding" && ev.ponding)) {
+        const ponding = ev.ponding || {};
+        return {
+            kind: "ponding",
+            date: ponding.optical_date || ponding.s1_post_date || null,
+            series: ponding.optical_date ? "mndwi" : "vv",
+            compareDate: ponding.s1_pre_date || ponding.rain_end || null,
+            geometry: ponding.inundation_geojson || null,
+            label: "雨后核查",
+        };
+    }
+    if (event.risk_type === "post_wind_lodging" || (event.action_kind === "compare_wind" && ev.lodging)) {
+        const lodging = ev.lodging || {};
+        const useRadar = !(lodging.pre_date && lodging.post_date) && Boolean(lodging.s1_pre_date && lodging.s1_post_date);
+        const post: string | null = (useRadar ? lodging.s1_post_date : lodging.post_date) || null;
+        const pre: string | null = (useRadar ? lodging.s1_pre_date : lodging.pre_date) || null;
+        // 风前风后使用同一传感器图层，缺失的日期不由大风日代替。
+        return {
+            kind: "wind",
+            series: useRadar ? "vv" : "ndvi",
+            date: period === "earlier" ? pre : post,
+            compareDate: period === "earlier" ? post : pre,
+            label: "风前风后",
+        };
+    }
+    if (event.risk_type === "greenup_offset" || (event.action_kind === "view_greenup" && ev.greenup)) {
+        return {
+            kind: "greenup",
+            date: ev.greenup?.midpoint_date || null,
+            label: "遥感增绿中点",
+        };
+    }
+    if (event.risk_type === "canopy_moisture" || (event.action_kind === "view_moisture" && ev.moisture)) {
+        return {
+            kind: "moisture",
+            series: "ndmi",
+            date: ev.moisture?.date || null,
+            label: "冠层水分",
+        };
+    }
+    const lag = ev.growth_lag;
+    const replay = ev.patch_replay;
+    const emergence = event.risk_type === "emergence_gap" || ev.headline_risk_type === "emergence_gap" ? ev.emergence : null;
     const latest = lag?.latest_flag;
     // 主图和轮廓要随日期一起交换，缺少前期几何时不拿后期来填充。
     const earlier = period === "earlier" && Boolean(replay?.earlier_date);
-    const geometry = earlier ? replay?.earlier_geojson : replay?.later_geojson ?? latest?.patch_geojson;
+    const geometry = earlier ? replay?.earlier_geojson : emergence?.patch_geojson ?? replay?.later_geojson ?? latest?.patch_geojson;
     const compareGeometry = earlier ? replay?.later_geojson : replay?.earlier_geojson;
-    const date = earlier ? replay?.earlier_date : replay?.later_date ?? latest?.date ?? observationDateFromRisk(event);
+    const date = earlier ? replay?.earlier_date : emergence?.date ?? replay?.later_date ?? latest?.date
+        ?? (event.risk_type === "emergence_gap" ? null : observationDateFromRisk(event));
     const compareDate = earlier ? replay?.later_date : replay?.earlier_date;
     if (!date && !geometry) return null;
     return {
+        kind: "anomaly",
         date,
         compareDate,
         geometry,
         compareGeometry,
-        label: (earlier ? replay?.earlier_label : replay?.later_label || latest?.patch_label) || null,
+        label: (earlier ? replay?.earlier_label : emergence?.patch_label || replay?.later_label || latest?.patch_label) || null,
     };
+}
+
+export function eventIsAlertEligible(event: RiskEventView | null | undefined): boolean {
+    if (!event) return false;
+    if (event.alert_eligible != null) return Boolean(event.alert_eligible);
+    return Boolean(event.evidence?.alert_eligible);
+}
+
+export function cropContextLabel(crop: RiskCropContext | null | undefined): string {
+    if (!crop) return "作物待确认";
+    return crop.display_label || crop.crop_label || "作物待确认";
 }
 
 export function missingDataIsNotClear(status: RiskCardStatus | undefined): boolean {

@@ -11,7 +11,9 @@ import { ApiError, landRiskApi } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import {
     type RiskEventView,
+    type RiskChartSeries,
     type RiskMapFocus,
+    type RiskStableLowLayer,
     type RiskSummary,
     type RiskSeason,
     type RiskEvidenceScene,
@@ -25,8 +27,11 @@ interface SeasonRiskCardProps {
     riskId?: string | null;
     onSeasonChange?: (seasonId: string | null) => void;
     onRiskSelect?: (event: RiskEventView) => void;
-    onFocusDate?: (date: string | null) => void;
+    onFocusDate?: (date: string | null, series?: RiskChartSeries) => void;
     onViewAnomaly?: (focus: RiskMapFocus | null) => void;
+    readOnly?: boolean;
+    stableLowOn?: boolean;
+    onToggleStableLow?: (layer: RiskStableLowLayer | null, on: boolean) => void;
 }
 
 function statusVariant(status: string | undefined): "destructive" | "secondary" | "outline" | "default" {
@@ -38,6 +43,7 @@ function statusVariant(status: string | undefined): "destructive" | "secondary" 
 
 export default function SeasonRiskCard({
     landId, seasonId, riskId, onSeasonChange, onRiskSelect, onFocusDate, onViewAnomaly,
+    readOnly = false, stableLowOn = false, onToggleStableLow,
 }: SeasonRiskCardProps) {
     const t = useTranslations("seasonRisk");
     const [retry, setRetry] = useState(0);
@@ -105,14 +111,14 @@ export default function SeasonRiskCard({
     const active = response?.key === requestKey ? response : null;
     const selectedEvent = active?.event;
     useEffect(() => {
-        if (!selectedEvent) return;
+        if (!selectedEvent || readOnly) return;
         const focus = riskMapFocusFromEvent(selectedEvent);
         if (focus) {
-            onFocusDate?.(focus.date || null);
+            onFocusDate?.(focus.date || null, focus.series);
             onViewAnomaly?.(focus);
             setFocusLabel(focus.label || null);
         }
-    }, [selectedEvent, onFocusDate, onViewAnomaly]);
+    }, [selectedEvent, onFocusDate, onViewAnomaly, readOnly]);
 
     const data = active?.data;
     const error = active?.error;
@@ -123,10 +129,10 @@ export default function SeasonRiskCard({
             setBoundsOpen(true);
             return;
         }
-        if (kind !== "compare_patches" && kind !== "view_anomaly") return;
+        if (!kind || !["compare_patches", "compare_wind", "view_anomaly", "view_ponding", "view_greenup", "view_moisture", "toggle_stable_low"].includes(kind)) return;
         const focus = riskMapFocusFromEvent(focused, period);
         if (!focus) return;
-        onFocusDate?.(focus.date || null);
+        onFocusDate?.(focus.date || null, focus.series);
         onViewAnomaly?.(focus);
         setFocusLabel(focus.label || null);
     };
@@ -174,8 +180,14 @@ export default function SeasonRiskCard({
         observed_label: selectedDate ? t("observedOn", { date: selectedDate }) : null,
         action_kind: selectedEvent.action_kind ?? "none",
         action_label: selectedEvent.action_label,
+        greenup_supplement: null,
     } : data.headline;
     const historyResult = history?.land === landId ? history : null;
+    const mapFocus = riskMapFocusFromEvent(focused);
+    const compareAvailable = (headline.action_kind === "compare_patches" || headline.action_kind === "compare_wind")
+        && Boolean(mapFocus?.date && mapFocus.compareDate);
+    const actionAvailable = headline.action_kind === "view_season_bounds"
+        || (headline.action_kind === "compare_wind" ? compareAvailable : Boolean(mapFocus));
     const detailAttribution = selectedEvent?.evidence?.attribution;
     const bounds: RiskSeason[] = detailAttribution?.windows ?? data.attribution.windows;
     const evidenceScenes: RiskEvidenceScene[] = selectedEvent?.evidence?.scenes ?? (
@@ -222,7 +234,7 @@ export default function SeasonRiskCard({
                     {headline.observed_label && (
                         <span className="text-xs text-muted-foreground">{headline.observed_label}</span>
                     )}
-                    {headline.action_kind !== "none" && headline.action_label && (
+                    {!readOnly && actionAvailable && headline.action_kind !== "none" && headline.action_label && (
                         <Button
                             type="button"
                             size="sm"
@@ -233,7 +245,7 @@ export default function SeasonRiskCard({
                         </Button>
                     )}
                 </div>
-                {headline.action_kind === "compare_patches" && (
+                {!readOnly && compareAvailable && (
                     <div className="flex flex-wrap items-center gap-1">
                         {(["later", "earlier"] as const).map((key) => (
                             <button
@@ -242,7 +254,7 @@ export default function SeasonRiskCard({
                                 aria-pressed={compare === key}
                                 onClick={() => {
                                     setCompare(key);
-                                    runAction("compare_patches", key);
+                                    runAction(headline.action_kind, key);
                                 }}
                                 className={cn(
                                     "rounded-full px-3 py-1 text-xs font-medium",
@@ -266,6 +278,29 @@ export default function SeasonRiskCard({
                             </p>
                         ))}
                     </div>
+                )}
+                {(headline.greenup_supplement || data.supplements?.greenup) && (
+                    <div className="rounded-md border bg-muted/30 px-3 py-2 text-xs leading-relaxed">
+                        <p className="font-medium text-foreground">{t("greenupTitle")}</p>
+                        <p>{(headline.greenup_supplement || data.supplements?.greenup)?.summary}</p>
+                    </div>
+                )}
+                {data.layers?.stable_low_zone && !readOnly && onToggleStableLow && (
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant={stableLowOn ? "default" : "outline"}
+                        className="h-7 text-xs"
+                        onClick={() => onToggleStableLow?.(data.layers?.stable_low_zone || null, !stableLowOn)}
+                    >
+                        {stableLowOn ? t("hideStableLow") : t("stableLow")}
+                    </Button>
+                )}
+                {data.events?.some((item) => item.risk_type === "post_rain_ponding" && item.evidence?.recovery) && (
+                    <p className="text-xs text-muted-foreground">{t("recoveryNote")}</p>
+                )}
+                {readOnly && (
+                    <p className="text-xs text-muted-foreground">{t("readOnly")}</p>
                 )}
                 <details className="text-xs text-muted-foreground" open={historyOpen} onToggle={(event) => setHistoryOpen((event.target as HTMLDetailsElement).open)}>
                     <summary className="w-fit cursor-pointer font-medium text-foreground">{t("history")}</summary>
