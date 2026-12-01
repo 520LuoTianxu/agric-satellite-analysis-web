@@ -591,7 +591,7 @@ export interface AgriTimeseriesPanelProps {
     /** Read / compute failures for the emergence status bar. */
     onEmergenceActivity?: (activity: { error: string | null }) => void;
     /** Jump the curve and heatmap to a risk-card observation date. */
-    riskFocus?: { date: string } | null;
+    riskFocus?: { date: string; series: "ndvi" | "ndmi" | "mndwi" | "vv" } | null;
 }
 
 const MAX_RS_HISTORY_YEARS = 5;
@@ -1217,9 +1217,10 @@ export default function AgriTimeseriesPanel({
     // 一次证据跳转只生效一次，随后用户仍可自由检视长势曲线。
     const appliedRiskFocus = useRef<typeof riskFocus>(null);
     useEffect(() => {
-        if (!riskFocus || riskFocus === appliedRiskFocus.current || loading || series !== "ndvi") return;
+        if (!riskFocus || riskFocus === appliedRiskFocus.current || loading || series !== riskFocus.series) return;
         const { date } = riskFocus;
-        if (scenes.some((scene) => scene.sensor === "S2" && scene.date === date)) {
+        const sensor = sensorForIndex(riskFocus.series);
+        if (scenes.some((scene) => scene.sensor === sensor && scene.date === date)) {
             appliedRiskFocus.current = riskFocus;
             setSelectedDate(date);
             return;
@@ -1227,7 +1228,7 @@ export default function AgriTimeseriesPanel({
         // 旧事件可能在场景分页之外，只补查证据日，不改当前分页游标。
         const controller = new AbortController();
         void agriApi.scenes(landId, {
-            sensor: "S2", from: date, to: date, limit: 20, signal: controller.signal,
+            sensor, from: date, to: date, limit: 20, signal: controller.signal,
         }).then(({ items }) => {
             if (controller.signal.aborted || currentLandIdRef.current !== landId || !items.length) return;
             setScenes((previous) => {
