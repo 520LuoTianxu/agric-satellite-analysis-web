@@ -619,6 +619,35 @@ export interface BackfillStatusResponse {
     message: string;
 }
 
+
+export type DataBootstrapStatus = "queued" | "skipped";
+
+export interface DataBootstrapSideResult {
+    status: DataBootstrapStatus;
+    reason: string | null;
+    job_ids: string[];
+    work_item_ids: string[];
+    task_ids: string[];
+    note: string | null;
+}
+
+export interface LandDataBootstrapRequest {
+    start: string;
+    end?: string;
+}
+
+export interface LandDataBootstrapResponse {
+    land_id: string;
+    start: string;
+    end: string;
+    timezone: string;
+    request_job_id: string;
+    satellite: DataBootstrapSideResult;
+    weather: DataBootstrapSideResult;
+    soil: DataBootstrapSideResult;
+    risk: DataBootstrapSideResult;
+}
+
 export const landsApi = {
     list: (opts: { farm_id?: string; group_id?: string; q?: string; limit?: number; offset?: number } = {}, signal?: AbortSignal) => {
         const params = new URLSearchParams({
@@ -722,6 +751,15 @@ export const landsApi = {
             `/lands/${landId}/backfill-status`,
             { signal },
         ),
+
+    dataBootstrap: (landId: string, body: LandDataBootstrapRequest) => {
+        const payload: LandDataBootstrapRequest = { start: body.start };
+        if (body.end?.trim()) payload.end = body.end.trim();
+        return apiFetch<LandDataBootstrapResponse>(
+            `/lands/${encodeURIComponent(landId)}/data-bootstrap`,
+            { method: "POST", body: JSON.stringify(payload) },
+        );
+    },
 };
 
 // ── Monitoring ───────────────────────────────────────────────────────

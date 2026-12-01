@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { adminOpsApi, type AdminOpsOverview, type AdminTaskRun, type DownloadWorkerStatus } from "@/lib/api";
 import { AdminExecutionMonitor } from "@/components/admin/execution-monitor";
+import { LandDataBootstrapCard } from "@/components/admin/land-data-bootstrap-card";
 import { cn } from "@/lib/utils";
 import { useLocale, useTranslations } from "next-intl";
 
@@ -316,6 +317,8 @@ export default function AdminOperationsPage() {
                     ))}
                 </CardContent>
             </Card>
+
+            <LandDataBootstrapCard />
 
             <Card>
                 <CardHeader>

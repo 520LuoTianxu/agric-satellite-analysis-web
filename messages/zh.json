@@ -1997,7 +1997,32 @@
     "taskTypeMndwi": "MNDWI 指数计算",
     "taskTypeSentinel1": "Sentinel-1 数据处理",
     "taskTypeSentinel2": "Sentinel-2 数据处理",
-    "taskTypeParcelInsights": "地块历史分析简报"
+    "taskTypeParcelInsights": "地块历史分析简报",
+    "bootstrapTitle": "地块数据补数",
+    "bootstrapDescription": "按地块名称或编号搜索并选择一块地，填写起始时间后即可下发补数。接口只会为窗口内缺失的数据排队，已有产品会自动跳过；提交后不会等待下载完成。",
+    "bootstrapSearchLabel": "搜索地块",
+    "bootstrapSearchPlaceholder": "输入地块名称或编号",
+    "bootstrapSearchFailed": "搜索地块失败",
+    "bootstrapSelected": "已选择 {name}",
+    "bootstrapStart": "起始日期",
+    "bootstrapEnd": "结束日期（可选，默认到现在）",
+    "bootstrapRun": "一键补数",
+    "bootstrapDispatchOnly": "提交后只会看到各侧排队或跳过结果，并不表示数据已经下载完成。",
+    "bootstrapLandRequired": "请先从搜索结果中选择一块地",
+    "bootstrapStartRequired": "请填写起始日期",
+    "bootstrapFailed": "下发补数失败",
+    "bootstrapQueuedHint": "补数请求已下发。下方状态表示各侧是排队补缺口还是跳过，不代表下载已经完成。",
+    "bootstrapResultTitle": "地块 {landId} 的下发结果（请求 {requestId}）",
+    "bootstrapWindow": "窗口 {start} — {end}（{timezone}）",
+    "bootstrapQueued": "已排队补缺口",
+    "bootstrapSkipped": "已跳过",
+    "bootstrapNoDetail": "无额外说明",
+    "bootstrapSide": {
+      "satellite": "卫星",
+      "weather": "天气",
+      "soil": "土壤",
+      "risk": "风险"
+    }
   },
   "parcelInsights": {
     "eyebrow": "历史洞察 · 地块对比",
