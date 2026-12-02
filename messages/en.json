@@ -2485,6 +2485,7 @@
     "noPublished": "No published season risk yet",
     "loadFailed": "Season risk could not be loaded",
     "eventMissing": "This risk event is unavailable",
+    "evaluatedThrough": "Evaluated through {date}",
     "observedOn": "Observed {date}",
     "currentSeason": "Current season",
     "nextSeason": "Next season",

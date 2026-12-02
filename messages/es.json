@@ -2485,6 +2485,7 @@
     "noPublished": "Aún no hay un riesgo publicado de esta temporada",
     "loadFailed": "No se pudo cargar el riesgo de la temporada",
     "eventMissing": "Este evento de riesgo no está disponible",
+    "evaluatedThrough": "Evaluado hasta el {date}",
     "observedOn": "Observado el {date}",
     "currentSeason": "Temporada actual",
     "nextSeason": "Próxima temporada",

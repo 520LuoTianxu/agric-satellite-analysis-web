@@ -195,26 +195,27 @@ export function fieldRiskHref(opts: {
 }
 
 export function observationDateFromRisk(event: RiskEventView | null | undefined): string | null {
-    const replay = event?.evidence?.patch_replay;
-    const lag = event?.evidence?.growth_lag;
-    if (event?.risk_type === "post_wind_lodging" || event?.risk_type === "post_rain_ponding"
-        || event?.risk_type === "greenup_offset" || event?.risk_type === "emergence_gap"
-        || event?.risk_type === "canopy_moisture") {
-        const evidence = event.evidence;
-        const date = evidence?.ponding?.date || evidence?.lodging?.date || evidence?.moisture?.date
-            || evidence?.emergence?.date || evidence?.greenup?.midpoint_date;
-        return date || riskMapFocusFromEvent(event)?.date || null;
+    const observed = shanghaiCalendarDate(event?.observed_at);
+    if (observed || event?.risk_type === "season_status") return observed;
+    const evidence = event?.evidence;
+    switch (event?.risk_type) {
+        case "post_rain_ponding":
+            return evidence?.ponding?.date || evidence?.ponding?.optical_date || evidence?.ponding?.s1_post_date || null;
+        case "post_wind_lodging":
+            return evidence?.lodging?.date || evidence?.lodging?.post_date || evidence?.lodging?.s1_post_date || null;
+        case "greenup_offset":
+            return evidence?.greenup?.midpoint_date || null;
+        case "emergence_gap":
+            return evidence?.emergence?.date || null;
+        case "canopy_moisture":
+            return evidence?.moisture?.date || null;
+        case "patch_expansion":
+            return evidence?.patch_replay?.later_date || null;
+        case "growth_lag":
+            return evidence?.growth_lag?.status_observation_date || evidence?.growth_lag?.latest_flag?.date || null;
+        default:
+            return null;
     }
-    if (replay?.later_date && event?.action_kind === "compare_patches") return replay.later_date;
-    if (lag?.status_observation_date) return lag.status_observation_date;
-    const observed = event?.observed_at;
-    if (observed) {
-        const time = new Date(observed);
-        if (Number.isFinite(time.getTime())) {
-            return time.toLocaleDateString("sv-SE", { timeZone: "Asia/Shanghai" });
-        }
-    }
-    return replay?.later_date || replay?.earlier_date || lag?.latest_flag?.date || null;
 }
 
 export function riskMapFocusFromEvent(
@@ -342,13 +343,16 @@ export function shanghaiCalendarDate(value: string | null | undefined): string |
     return time.toLocaleDateString("sv-SE", { timeZone: "Asia/Shanghai" });
 }
 
-/** 列表和卡片只展示实际观测日或事件 as_of，不得使用发布时间。 */
+/** 评估截面只用于兜底展示，不能作为风险的实际观测日。 */
 export function riskObservedDate(event: RiskEventView | null | undefined): string | null {
-    return observationDateFromRisk(event)
-        || shanghaiCalendarDate(event?.as_of)
-        || shanghaiCalendarDate(event?.first_observed_at)
-        || shanghaiCalendarDate(event?.last_observed_at)
-        || null;
+    return observationDateFromRisk(event);
+}
+
+export function riskTimelineDate(event: RiskEventView | null | undefined) {
+    const observed = riskObservedDate(event);
+    if (observed) return { date: observed, label: "observedOn" as const };
+    const cutoff = shanghaiCalendarDate(event?.as_of);
+    return cutoff ? { date: cutoff, label: "evaluatedThrough" as const } : null;
 }
 
 export function seasonFromEvent(
@@ -383,7 +387,7 @@ export function groupRiskEventsBySeason(
     const result = [...groups.entries()].map(([seasonId, group]) => ({
         seasonId,
         season: group.season,
-        items: [...group.items].sort((a, b) => (riskObservedDate(b) || "").localeCompare(riskObservedDate(a) || "")),
+        items: [...group.items].sort((a, b) => (riskTimelineDate(b)?.date || "").localeCompare(riskTimelineDate(a)?.date || "")),
     }));
     result.sort((a, b) => (b.season?.start_date || "").localeCompare(a.season?.start_date || ""));
     return result;

@@ -18,7 +18,7 @@ import {
     type RiskSeason,
     type RiskEvidenceScene,
     riskMapFocusFromEvent,
-    riskObservedDate,
+    riskTimelineDate,
     groupRiskEventsBySeason,
     seasonFromEvent,
     riskTypeMessageKey,
@@ -196,12 +196,11 @@ export default function SeasonRiskCard({
     }
 
     if (!data) return null;
-    const selectedDate = riskObservedDate(selectedEvent);
     const headline = selectedEvent ? {
         summary: selectedEvent.summary,
         card_status: selectedEvent.card_status ?? "waiting_input",
         card_status_label: selectedEvent.card_status_label,
-        observed_label: selectedDate ? t("observedOn", { date: selectedDate }) : null,
+        observed_label: null,
         action_kind: selectedEvent.action_kind ?? "none",
         action_label: selectedEvent.action_label,
         greenup_supplement: null,
@@ -218,9 +217,10 @@ export default function SeasonRiskCard({
         !selectedEvent || data.primary?.risk_id === selectedEvent.risk_id ? data.evidence_scenes : []
     );
     const seasons = data.seasons || [];
-    const observedDate = riskObservedDate(selectedEvent) || (headline.observed_label ? null : riskObservedDate(data.primary));
-    const observedLabel = headline.observed_label
-        || (observedDate ? t("observedOn", { date: observedDate }) : null);
+    const timelineDate = riskTimelineDate(selectedEvent ?? data.primary);
+    const observedLabel = timelineDate
+        ? t(timelineDate.label, { date: timelineDate.date })
+        : headline.observed_label;
     const focusSeason = seasonFromEvent(selectedEvent ?? data.primary, seasons);
     const seasonLabel = seasonWindowLabel(t, focusSeason);
     const currentEvents = (data.events || []).filter((item) => item.summary);
@@ -230,7 +230,7 @@ export default function SeasonRiskCard({
         : [];
 
     const renderEventButton = (item: RiskEventView, opts?: { showSeason?: boolean }) => {
-        const when = riskObservedDate(item);
+        const when = riskTimelineDate(item);
         const seasonText = opts?.showSeason ? seasonWindowLabel(t, seasonFromEvent(item, seasons)) : null;
         const typeLabel = t(riskTypeMessageKey(item.risk_type) as Parameters<typeof t>[0]);
         const statusLabel = item.card_status_label || (item.card_status ? t(`status_${item.card_status}` as Parameters<typeof t>[0]) : null);
@@ -252,7 +252,7 @@ export default function SeasonRiskCard({
                         </Badge>
                     )}
                     {when && (
-                        <span className="text-[11px] tabular-nums text-muted-foreground">{t("observedOn", { date: when })}</span>
+                        <span className="text-[11px] tabular-nums text-muted-foreground">{t(when.label, { date: when.date })}</span>
                     )}
                 </div>
                 {seasonText && (

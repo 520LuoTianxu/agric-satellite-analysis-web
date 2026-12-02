@@ -2485,6 +2485,7 @@
     "noPublished": "还没有已发布的本季风险结果",
     "loadFailed": "本季风险暂时无法加载",
     "eventMissing": "这条风险事件已不可用",
+    "evaluatedThrough": "评估截至 {date}",
     "observedOn": "观测 {date}",
     "currentSeason": "本季",
     "nextSeason": "下一季",

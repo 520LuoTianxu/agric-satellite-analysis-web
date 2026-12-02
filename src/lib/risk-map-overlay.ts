@@ -6,7 +6,9 @@ const SOURCE_B = "season-risk-patch-compare";
 const LAYERS = [
     "season-risk-patch-fill",
     "season-risk-patch-line",
+    "season-risk-patch-points",
     "season-risk-patch-compare-line",
+    "season-risk-patch-compare-points",
 ] as const;
 
 function collection(geometry: GeoJSON.Geometry | null | undefined): GeoJSON.FeatureCollection {
@@ -77,8 +79,23 @@ export function applyRiskPatchOverlay(
         source: SOURCE_A,
         paint: { "line-color": paint.line, "line-width": 2 },
     });
+    // 入库异常像元以 MultiPoint 返回，地图需要用点图层展示。
+    map.addLayer({
+        id: "season-risk-patch-points",
+        type: "circle",
+        source: SOURCE_A,
+        filter: ["==", ["geometry-type"], "Point"],
+        paint: { "circle-color": paint.fill, "circle-radius": 4, "circle-opacity": 0.85 },
+    });
     if (reference) {
         map.addSource(SOURCE_B, { type: "geojson", data: collection(reference) });
+        map.addLayer({
+            id: "season-risk-patch-compare-points",
+            type: "circle",
+            source: SOURCE_B,
+            filter: ["==", ["geometry-type"], "Point"],
+            paint: { "circle-color": "#1d4ed8", "circle-radius": 3, "circle-opacity": 0.7 },
+        });
         map.addLayer({
             id: "season-risk-patch-compare-line",
             type: "line",

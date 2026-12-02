@@ -12,6 +12,7 @@ import {
     chartWindowsFromSeasonBounds,
     seasonCropDisplay,
     riskObservedDate,
+    riskTimelineDate,
     groupRiskEventsBySeason,
     seasonFromEvent,
     riskTypeMessageKey,
@@ -256,7 +257,7 @@ describe("history observation dates and season grouping", () => {
         assert.equal(riskTypeMessageKey("growth_lag"), "typeGrowthLag");
     });
 
-    it("falls back to as_of rather than published_at when observed_at is missing", () => {
+    it("labels as_of as the evaluation cutoff when observed_at is missing", () => {
         const event: RiskEventView = {
             risk_id: "c",
             season_id: "optical:2023-11-08",
@@ -265,7 +266,22 @@ describe("history observation dates and season grouping", () => {
             published_at: "2026-12-01T12:06:20Z",
             as_of: "2024-05-26T15:59:59Z",
         };
-        assert.equal(riskObservedDate(event), "2024-05-26");
+        assert.equal(riskObservedDate(event), null);
+        assert.deepEqual(riskTimelineDate(event), { date: "2024-05-26", label: "evaluatedThrough" });
+    });
+
+    it("uses the headline event observation instead of the accompanying growth evidence", () => {
+        const event: RiskEventView = {
+            risk_id: "season",
+            season_id: maize.season_id,
+            risk_type: "season_status",
+            lifecycle: "open",
+            observed_at: "2025-06-19T17:00:00Z",
+            as_of: "2025-06-23",
+            evidence: { growth_lag: { status_observation_date: "2025-06-09" } },
+        };
+        assert.deepEqual(riskTimelineDate(event), { date: "2025-06-20", label: "observedOn" });
+        assert.equal(riskObservedDate({ ...event, observed_at: null }), null);
     });
 
     it("groups history items by crop season and keeps later seasons first", () => {
