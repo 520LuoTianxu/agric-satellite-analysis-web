@@ -2485,6 +2485,7 @@
     "noPublished": "No published season risk yet",
     "loadFailed": "Season risk could not be loaded",
     "eventMissing": "This risk event is unavailable",
+    "evaluatedThrough": "Evaluated through {date}",
     "observedOn": "Observed {date}",
     "currentSeason": "Current season",
     "nextSeason": "Next season",
@@ -2511,6 +2512,21 @@
     "hideStableLow": "Hide stable low zone",
     "recoveryNote": "Recovery stays on the same storm event, not a separate conclusion card.",
     "readOnly": "Read-only in the embedded view",
-    "cropJudged": "Judged as {crop} (not a field-verified variety)"
+    "cropJudged": "Judged as {crop} (not a field-verified variety)",
+    "typeGrowthLag": "Growth lag",
+    "typePatchReplay": "Patch expansion replay",
+    "typeDualSeason": "Dual-season rotation",
+    "typeSeasonStatus": "Season status",
+    "typeGreenup": "Green-up offset",
+    "typeEmergence": "Emergence gap",
+    "typeStableLow": "Multi-year stripe fingerprint",
+    "typePonding": "Post-rain ponding",
+    "typeMoisture": "Canopy moisture",
+    "typeLodging": "Post-wind lodging",
+    "typeOther": "Other conclusion",
+    "seasonWindow": "{start} to {end}",
+    "seasonWindowOpen": "From {start}",
+    "thisSeasonEvents": "This season's conclusions",
+    "historyBySeason": "View by growing season"
   }
 }

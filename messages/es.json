@@ -2485,6 +2485,7 @@
     "noPublished": "Aún no hay un riesgo publicado de esta temporada",
     "loadFailed": "No se pudo cargar el riesgo de la temporada",
     "eventMissing": "Este evento de riesgo no está disponible",
+    "evaluatedThrough": "Evaluado hasta el {date}",
     "observedOn": "Observado el {date}",
     "currentSeason": "Temporada actual",
     "nextSeason": "Próxima temporada",
@@ -2511,6 +2512,21 @@
     "hideStableLow": "Ocultar zona baja estable",
     "recoveryNote": "La recuperación se adjunta al mismo evento de lluvia, no en una tarjeta aparte.",
     "readOnly": "Solo lectura en la vista integrada",
-    "cropJudged": "Interpretado como {crop} (no es una variedad verificada en campo)"
+    "cropJudged": "Interpretado como {crop} (no es una variedad verificada en campo)",
+    "typeGrowthLag": "Rezago del crecimiento",
+    "typePatchReplay": "Reproducción de la expansión",
+    "typeDualSeason": "Rotación de dos temporadas",
+    "typeSeasonStatus": "Estado de la temporada",
+    "typeGreenup": "Desfase del reverdecimiento",
+    "typeEmergence": "Manchas con poco verdor tras la emergencia",
+    "typeStableLow": "Huella de franjas plurianuales",
+    "typePonding": "Encharcamiento después de la lluvia",
+    "typeMoisture": "Humedad del dosel",
+    "typeLodging": "Verificación de encamado tras el viento",
+    "typeOther": "Otra conclusión",
+    "seasonWindow": "{start} a {end}",
+    "seasonWindowOpen": "Desde {start}",
+    "thisSeasonEvents": "Conclusiones de esta temporada",
+    "historyBySeason": "Ver por temporada de cultivo"
   }
 }
